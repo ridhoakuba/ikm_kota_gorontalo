@@ -47,13 +47,13 @@
 <body class="font-sans antialiased bg-gray-50 text-slate-800">
 
     <!-- Elemen Wrapper Terluar -->
-    <div class="flex h-screen bg-gray-50 overflow-hidden" x-data="{ sidebarOpen: true }">
+    <div class="flex h-screen bg-gray-50 overflow-hidden" x-data="{ mobileOpen: false, desktopOpen: true }" @keydown.escape.window="mobileOpen = false">
 
-        <!-- Mobile Overlay / Backdrop -->
-        <div x-show="sidebarOpen"
+        <!-- Mobile Overlay / Backdrop (hanya < lg) -->
+        <div x-show="mobileOpen"
              x-cloak
-             @click="sidebarOpen = false"
-             class="fixed inset-0 bg-black/50 z-40 md:hidden"
+             @click="mobileOpen = false"
+             class="fixed inset-0 bg-black/50 z-40 lg:hidden"
              x-transition:enter="transition-opacity duration-300 ease-in-out"
              x-transition:enter-start="opacity-0"
              x-transition:enter-end="opacity-100"
@@ -63,8 +63,9 @@
         </div>
 
         <!-- Elemen Sidebar -->
-        <aside :class="sidebarOpen ? 'w-64' : 'w-0 -translate-x-full md:translate-x-0 overflow-hidden'"
-               class="h-screen sticky top-0 flex flex-col justify-between overflow-y-auto transition-all duration-300 ease-in-out shrink-0 bg-slate-900 z-30 fixed inset-y-0 left-0 md:sticky md:top-0 border-r border-slate-800">
+        <!-- < lg: off-canvas drawer (fixed). >= lg: sidebar statis yang bisa dilipat -->
+        <aside :class="[mobileOpen ? 'translate-x-0' : '-translate-x-full', desktopOpen ? 'lg:translate-x-0 lg:w-64' : 'lg:w-0 lg:-translate-x-full lg:border-r-0']"
+               class="fixed inset-y-0 left-0 z-50 w-64 max-w-[85vw] transform transition-all duration-300 ease-in-out flex flex-col justify-between overflow-y-auto overflow-x-hidden shrink-0 bg-slate-900 border-r border-slate-800 lg:static lg:z-30 lg:h-screen lg:max-w-none">
 
             <div class="w-64 flex flex-col flex-1 h-full justify-between">
                 <!-- Brand -->
@@ -77,7 +78,7 @@
                         <p class="text-white font-bold text-sm truncate">Verifikasi IKM</p>
                         <p class="text-slate-400 text-xs truncate">Kota Gorontalo</p>
                     </div>
-                    <button @click="sidebarOpen = false" class="md:hidden text-slate-500 hover:text-white transition-colors flex-shrink-0">
+                    <button @click="mobileOpen = false" type="button" aria-label="Tutup menu" class="lg:hidden text-slate-500 hover:text-white transition-colors flex-shrink-0">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
                     </button>
                 </div>
@@ -149,11 +150,11 @@
         </aside>
 
         <!-- Elemen Konten Utama (Wrapper Header + Main Content) -->
-        <div class="flex-1 min-w-0 flex flex-col transition-all duration-300 ease-in-out h-screen overflow-y-auto">
+        <div class="flex-1 min-w-0 flex flex-col transition-all duration-300 ease-in-out h-screen overflow-y-auto overflow-x-hidden">
 
             <!-- Topbar -->
-            <header class="topbar-header sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200 flex items-center gap-4 px-4 sm:px-6 py-3.5 shadow-sm">
-                <button @click="sidebarOpen = !sidebarOpen"
+            <header class="topbar-header sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200 flex items-center gap-2 sm:gap-4 px-4 sm:px-6 py-3.5 shadow-sm">
+                <button @click="window.innerWidth >= 1024 ? desktopOpen = !desktopOpen : mobileOpen = !mobileOpen"
                         type="button"
                         aria-label="Toggle Sidebar"
                         class="flex items-center justify-center w-9 h-9 rounded-xl text-slate-500 hover:bg-slate-100 hover:text-slate-700 transition-all">
@@ -167,47 +168,13 @@
                         <p class="text-xs text-slate-400 truncate">{{ $breadcrumb }}</p>
                     @endif
                 </div>
+                {{-- Lonceng notifikasi aktivitas verifikasi kelurahan --}}
+                <x-notif-bell />
                 <span class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold bg-blue-50 text-blue-700 border border-blue-100 flex-shrink-0">
                     <span class="w-1.5 h-1.5 rounded-full bg-blue-500 badge-pulse"></span>
                     Admin Industri
                 </span>
             </header>
-
-            <!-- Flash Messages -->
-            <div class="px-4 sm:px-6 lg:px-8 pt-6">
-                @if (session('success'))
-                    <div x-data="{ show: true }" x-show="show" x-transition
-                         class="flex items-start gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-4 mb-0 shadow-sm">
-                        <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                        </svg>
-                        <p class="text-sm font-medium flex-1">{{ session('success') }}</p>
-                        <button @click="show = false" class="text-emerald-400 hover:text-emerald-600 flex-shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
-                    </div>
-                @endif
-                @if (session('error'))
-                    <div x-data="{ show: true }" x-show="show" x-transition
-                         class="flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4 mb-0 shadow-sm">
-                        <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-                            <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9V5a1 1 0 112 0v4a1 1 0 01-2 0zm0 4a1 1 0 112 0 1 1 0 01-2 0z" clip-rule="evenodd"/>
-                        </svg>
-                        <p class="text-sm font-medium flex-1">{{ session('error') }}</p>
-                        <button @click="show = false" class="text-red-400 hover:text-red-600 flex-shrink-0">
-                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
-                    </div>
-                @endif
-                @if (isset($errors) && $errors->any())
-                    <div class="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4 mb-0">
-                        <p class="font-semibold text-sm mb-2">Terdapat kesalahan:</p>
-                        <ul class="list-disc list-inside text-sm space-y-1">
-                            @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
-                        </ul>
-                    </div>
-                @endif
-            </div>
 
             <!-- Page Content -->
             <main class="flex-1 px-4 sm:px-6 lg:px-8 py-6">
@@ -221,6 +188,8 @@
         </div>
 
     </div>
+
+    <x-flash-toast />
 
 </body>
 </html>

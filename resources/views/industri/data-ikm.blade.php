@@ -162,9 +162,9 @@
                         <option value="tidak_ditemukan" {{ request('status') === 'tidak_ditemukan' ? 'selected' : '' }}>Tidak Ditemukan</option>
                     </select>
                 </div>
-                <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
+                <div class="sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row sm:items-center gap-2">
                     <button type="submit" id="btn-filter"
-                            class="inline-flex items-center gap-2 bg-blue-600 text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-700 transition-colors">
+                            class="w-full sm:w-auto justify-center inline-flex items-center gap-2 bg-blue-600 text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-700 transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                         </svg>
@@ -172,7 +172,7 @@
                     </button>
                     @if(request()->hasAny(['kecamatan', 'kelurahan_id', 'kbli', 'status']))
                         <a href="{{ route('industri.data-ikm') }}"
-                           class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-500 transition-colors">
+                           class="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-500 transition-colors">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                             </svg>
@@ -212,8 +212,12 @@
                         @foreach ($dataIkms as $i => $ikm)
                             <tr class="hover:bg-blue-50/40 transition-colors">
                                 <td class="px-5 py-3.5 text-xs text-slate-400 tabular-nums">{{ $dataIkms->firstItem() + $i }}</td>
-                                <td class="px-5 py-3.5">
-                                    <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{{ $ikm->nib ?? '—' }}</span>
+                                <td class="px-5 py-3.5 whitespace-nowrap">
+                                    @if($ikm->hasRealNib())
+                                        <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ $ikm->nib_display }}</span>
+                                    @else
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">Tidak ada NIB</span>
+                                    @endif
                                 </td>
                                 <td class="px-5 py-3.5 font-medium text-slate-800 max-w-[200px]">
                                     <span class="line-clamp-2">{{ $ikm->nama_usaha ?: '—' }}</span>
@@ -338,7 +342,7 @@
                  x-transition:enter="transition ease-out duration-250"
                  x-transition:enter-start="opacity-0 scale-95 translate-y-4"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-8 z-10 border border-slate-100 flex flex-col max-h-[90vh]">
+                 class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-8 z-10 border border-slate-100 flex flex-col max-h-[85vh]">
                 
                 <div class="bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-5 text-white flex-shrink-0">
                     <div class="flex items-center justify-between">
@@ -359,12 +363,14 @@
                     </div>
                 </div>
 
-                <div class="p-6 space-y-6 flex-1 overflow-y-auto" x-show="selectedIkm">
+                <div class="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto" x-show="selectedIkm">
                     {{-- Detail Identitas IKM --}}
                     <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="font-mono text-[11px] font-bold bg-white px-2 py-0.5 rounded border text-slate-600" x-text="'NIB: ' + (selectedIkm?.nib || '—')"></span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded border"
+                                      :class="isRealNib(selectedIkm?.nib) ? 'font-mono bg-white text-slate-600 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                                      x-text="'NIB: ' + displayNib(selectedIkm?.nib)"></span>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
                                       :class="selectedIkm?.status_verifikasi === 'ditemukan' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
                                       x-text="selectedIkm?.status_verifikasi === 'ditemukan' ? 'Ditemukan' : 'Tidak Ditemukan'"></span>
@@ -381,7 +387,7 @@
                     </div>
 
                     {{-- Informasi Petugas & Waktu --}}
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-100">
                             <p class="text-[10px] uppercase font-bold text-blue-500 tracking-wider">Petugas Verifikasi</p>
                             <p class="text-sm font-bold text-blue-950 mt-0.5" x-text="selectedIkm?.verified_by?.name || (selectedIkm?.verified_by ? 'Petugas Kelurahan' : '—')"></p>
@@ -533,16 +539,30 @@
             activeIkm: null,
             formAction: '',
             selectedStatus: 'menunggu',
+            inputNib: '',
             catatanPetugas: '',
             editKbli: { kode_kbli: '', jenis_usaha: '' },
             legalitas: { sertifikat_halal: '', izin_bpom: '', pirt: '' },
             answers: {},
             geoLoading: false,
 
+            get status() { return this.selectedStatus; },
+            set status(val) { this.selectedStatus = val; },
+
+            isRealNib(nib) {
+                const val = String(nib || '').trim();
+                return val !== '' && val !== '-' && !val.toUpperCase().startsWith('NON-NIB-');
+            },
+
+            displayNib(nib) {
+                return this.isRealNib(nib) ? String(nib).trim() : 'Tidak ada NIB';
+            },
+
             openEdit(ikm) {
                 this.activeIkm = ikm;
                 this.formAction = '{{ url('/ikm') }}/' + ikm.id + '/status';
                 this.selectedStatus = ikm.status_verifikasi || 'menunggu';
+                this.inputNib = this.isRealNib(ikm.nib) ? String(ikm.nib).trim() : '';
                 this.catatanPetugas = ikm.catatan_petugas || '';
                 this.editKbli = {
                     kode_kbli: ikm.kode_kbli || '',

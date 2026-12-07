@@ -11,7 +11,7 @@
     @endphp
 
     {{-- ===== KPI CARDS ===== --}}
-    <div class="grid grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-7">
 
         {{-- Total --}}
         <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-5 flex flex-col gap-3 hover:shadow-md transition-shadow duration-200">
@@ -89,10 +89,10 @@
     </div>
 
     {{-- ===== GRID: PROGRESS CHART + REKAP KECAMATAN ===== --}}
-    <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
 
         {{-- Progress Overview --}}
-        <div class="xl:col-span-1 bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
+        <div class="lg:col-span-4 bg-white rounded-2xl border border-slate-100 shadow-sm p-6">
             <h3 class="text-sm font-bold text-slate-800 mb-1">Progres Verifikasi</h3>
             <p class="text-xs text-slate-400 mb-6">Keseluruhan capaian saat ini</p>
 
@@ -160,7 +160,7 @@
         </div>
 
         {{-- Rekap Per Kecamatan --}}
-        <div class="xl:col-span-2 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
+        <div class="lg:col-span-8 bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden">
             <div class="px-6 py-4 border-b border-slate-100 flex items-center gap-3">
                 <div class="w-8 h-8 rounded-xl bg-blue-600 flex items-center justify-center flex-shrink-0">
                     <svg class="w-4 h-4 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">

@@ -63,6 +63,10 @@ Route::middleware('auth')->group(function () {
     Route::post('/ikm/user/{user}/reset-password', [IkmController::class, 'resetPasswordKelurahan'])
         ->name('ikm.resetPasswordKelurahan');
 
+    // ─── Notifikasi Lonceng — Tandai Telah Dibaca ─────────────────────────
+    Route::post('/notifikasi/mark-read', [IkmController::class, 'markNotifRead'])
+        ->name('notif.mark-read');
+
     // =========================================================================
     // MODUL BIDANG INDUSTRI — Sidebar Multi-Modul
     // Prefix: /industri    |    Name prefix: industri.
@@ -112,6 +116,8 @@ Route::middleware('auth')->group(function () {
             ->name('tindaklanjut');
         Route::get('/laporan/ekspor', [IkmController::class, 'eksporLaporan'])
             ->name('ekspor');
+        Route::get('/laporan/cetak-surat', [IkmController::class, 'cetakSuratTidakDitemukan'])
+            ->name('laporan.cetak-surat');
     });
 });
 

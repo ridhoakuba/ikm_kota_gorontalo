@@ -283,28 +283,7 @@
             </form>
         </div>
 
-        {{-- ===== INFO AKUN DEMO ===== --}}
-        <div class="mt-7 pt-5 border-t border-gray-100">
-            <p class="text-center text-xs text-gray-400 mb-3 font-medium uppercase tracking-wide">Akun Demo</p>
-            <div class="grid grid-cols-2 gap-2 text-xs">
-                <div class="bg-blue-50 rounded-xl p-3 border border-blue-100">
-                    <p class="font-bold text-blue-700 mb-1.5 flex items-center gap-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16"/></svg>
-                        Admin Industri
-                    </p>
-                    <p class="text-gray-600">📧 industri@ikm.test</p>
-                    <p class="text-gray-600">🔑 password</p>
-                </div>
-                <div class="bg-emerald-50 rounded-xl p-3 border border-emerald-100">
-                    <p class="font-bold text-emerald-700 mb-1.5 flex items-center gap-1">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/></svg>
-                        Petugas Kelurahan
-                    </p>
-                    <p class="text-gray-600">📍 Pilih kelurahan</p>
-                    <p class="text-gray-600">🔑 password</p>
-                </div>
-            </div>
-        </div>
+    
 
     </div>
 </x-guest-layout>

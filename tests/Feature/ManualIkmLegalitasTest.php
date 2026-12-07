@@ -302,6 +302,319 @@ class ManualIkmLegalitasTest extends TestCase
             ->assertSee('Usaha Konveksi')
             ->assertDontSee('Usaha Roti');
     }
+
+    public function test_notif_bell_groups_verifications_per_kelurahan_and_date(): void
+    {
+        $admin = $this->industri();
+        $kelA  = $this->kelurahan('Botu', 'Kota Timur');
+        $kelB  = $this->kelurahan('Limba U', 'Kota Selatan');
+
+        // Kelurahan Botu: 3 verifikasi hari ini (2 ditemukan, 1 tidak)
+        foreach (['ditemukan', 'ditemukan', 'tidak_ditemukan'] as $st) {
+            $this->ikm($kelA, ['status_verifikasi' => $st, 'verified_at' => now()]);
+        }
+        // Kelurahan Limba U: 1 verifikasi 3 hari lalu
+        $this->ikm($kelB, ['status_verifikasi' => 'ditemukan', 'verified_at' => now()->subDays(3)]);
+        // Menunggu & belum diverifikasi tidak boleh masuk notifikasi
+        $this->ikm($kelB, ['status_verifikasi' => 'menunggu']);
+
+        $res = $this->actingAs($admin)->get(route('industri.beranda'));
+        $res->assertOk()
+            ->assertSee('btn-notif-bell', false)
+            ->assertSee('Kelurahan Botu')
+            ->assertSee('3 verifikasi IKM')
+            ->assertSee('2 ditemukan, 1 tidak ditemukan')
+            ->assertSee('Kelurahan Limba U')
+            ->assertSee('kelurahan_id=' . $kelA->id, false);
+    }
+
+    public function test_notif_bell_empty_state(): void
+    {
+        $this->actingAs($this->industri())
+            ->get(route('industri.beranda'))
+            ->assertOk()
+            ->assertSee('Belum ada aktivitas verifikasi dari kelurahan');
+    }
+
+    public function test_notif_bell_unread_badge_and_mark_read_resets_count(): void
+    {
+        $admin = $this->industri();
+        $kelA  = $this->kelurahan('Botu', 'Kota Timur');
+        $kelB  = $this->kelurahan('Limba U', 'Kota Selatan');
+
+        // Verifikasi historis (bukan hari ini): 5 hari lalu dan 10 hari lalu
+        $this->ikm($kelA, ['status_verifikasi' => 'ditemukan', 'verified_at' => now()->subDays(5)]);
+        $this->ikm($kelB, ['status_verifikasi' => 'tidak_ditemukan', 'verified_at' => now()->subDays(10)]);
+
+        // 1. Sebelum ditandai dibaca: keduanya dihitung sebagai belum dibaca (2 belum dibaca),
+        //    badge merah dan tombol "Tandai Telah Dibaca" muncul
+        $resBefore = $this->actingAs($admin)->get(route('industri.beranda'));
+        $resBefore->assertOk()
+            ->assertSee('2 belum dibaca')
+            ->assertSee('Tandai Telah Dibaca')
+            ->assertSee(route('notif.mark-read'), false);
+
+        // 2. Submit POST Tandai Telah Dibaca
+        $markRes = $this->actingAs($admin)
+            ->from(route('industri.beranda'))
+            ->post(route('notif.mark-read'));
+        $markRes->assertRedirect(route('industri.beranda'));
+
+        // Pastikan timestamp tersimpan sebagai string standar di Cache
+        $cachedVal = \Illuminate\Support\Facades\Cache::get("notif_read_at_user_{$admin->id}");
+        $this->assertIsString($cachedVal);
+
+        // 3. Setelah ditandai dibaca: badge belum dibaca & tombol hilang, diganti "Semua dibaca"
+        $resAfter = $this->actingAs($admin)->get(route('industri.beranda'));
+        $resAfter->assertOk()
+            ->assertDontSee('Tandai Telah Dibaca')
+            ->assertDontSee('belum dibaca')
+            ->assertSee('Semua dibaca');
+
+        // 4. Jika ada verifikasi baru setelah waktu baca, unread count naik kembali menjadi 1
+        $this->ikm($kelA, ['status_verifikasi' => 'ditemukan', 'verified_at' => now()->addSeconds(5)]);
+
+        $resNew = $this->actingAs($admin)->get(route('industri.beranda'));
+        $resNew->assertOk()
+            ->assertSee('1 belum dibaca')
+            ->assertSee('Tandai Telah Dibaca');
+    }
+
+    public function test_cetak_surat_tidak_ditemukan_returns_pdf_download(): void
+    {
+        $kel = $this->kelurahan();
+        $this->ikm($kel, [
+            'nib'               => 'NON-NIB-01-ABCDEF12',
+            'nama_usaha'        => 'Usaha Tutup',
+            'status_verifikasi' => 'tidak_ditemukan',
+            'verified_at'       => now(),
+        ]);
+
+        $admin = $this->industri();
+
+        $this->actingAs($admin)->get(route('industri.laporan'))
+            ->assertOk()
+            ->assertSee(route('industri.laporan.cetak-surat'), false)
+            ->assertDontSee('window.print()', false);
+
+        $res = $this->actingAs($admin)->get(route('industri.laporan.cetak-surat'));
+        $res->assertOk();
+        $this->assertStringContainsString(
+            'Surat_Keterangan_IKM_Tidak_Ditemukan_' . date('Y-m-d') . '.pdf',
+            (string) $res->headers->get('content-disposition')
+        );
+        $this->assertStringStartsWith('%PDF', $res->getContent());
+    }
+
+    public function test_ekspor_laporan_returns_xlsx_download(): void
+    {
+        $kel = $this->kelurahan();
+        $this->ikm($kel, [
+            'nama_usaha'        => 'Usaha Tutup',
+            'kode_kbli'         => '10710',
+            'status_verifikasi' => 'tidak_ditemukan',
+            'verified_at'       => now(),
+        ]);
+
+        $admin = $this->industri();
+        $res = $this->actingAs($admin)->get(route('industri.ekspor'));
+
+        $res->assertOk();
+        $this->assertStringContainsString(
+            'Laporan_IKM_Bermasalah_' . date('Y-m-d') . '.xlsx',
+            (string) $res->headers->get('content-disposition')
+        );
+    }
+
+    public function test_import_mixed_excel_with_and_without_nib_and_deduplication(): void
+    {
+        $kelDonggala = $this->kelurahan('Donggala', 'Hulonthalangi');
+        $verifiedTime = now()->subDay()->startOfSecond();
+
+        // Buat 1 data existing ber-NIB yang sudah diverifikasi sebelumnya
+        $existingVerified = DataIkm::create([
+            'nib'               => '0108250152629',
+            'kelurahan_id'      => $kelDonggala->id,
+            'nama_usaha'        => 'Nama Lama',
+            'nama_pemilik'      => 'Pemilik Lama',
+            'alamat'            => 'Alamat Lama',
+            'kode_kbli'         => '11051',
+            'jenis_usaha'       => 'Industri Air Kemasan',
+            'status_verifikasi' => 'ditemukan',
+            'catatan_petugas'   => 'Sudah dicek petugas kelurahan',
+            'verified_at'       => $verifiedTime,
+        ]);
+
+        $importer = new \App\Imports\DataIkmImport();
+        $this->assertInstanceOf(\Maatwebsite\Excel\Concerns\WithChunkReading::class, $importer);
+        $this->assertInstanceOf(\Maatwebsite\Excel\Concerns\WithBatchInserts::class, $importer);
+
+        // KASUS A: Baris dengan NIB valid yang sudah pernah diverifikasi -> update data usaha tanpa menimpa verifikasi
+        $importer->model([
+            'nib'              => '0108250152629',
+            'nama_proyek'      => 'Industri Air Kemasan Baru',
+            'nama_perusahaan'  => 'MEGA BAN PRATAMA',
+            'alamat_usaha'     => '', // kosong -> fallback ke Wilayah Kelurahan Donggala
+            'kecamatan_usaha'  => 'Hulonthalangi',
+            'kelurahan_usaha'  => '  DONGGALA  ', // case-insensitive + trim matching
+            'judul_kbli'       => 'Industri Air Kemasan',
+        ]);
+
+        $existingVerified->refresh();
+        $this->assertSame('Industri Air Kemasan Baru', $existingVerified->nama_usaha);
+        $this->assertSame('MEGA BAN PRATAMA', $existingVerified->nama_pemilik);
+        $this->assertSame('Wilayah Kelurahan Donggala', $existingVerified->alamat);
+        $this->assertSame('ditemukan', $existingVerified->status_verifikasi);
+        $this->assertSame('Sudah dicek petugas kelurahan', $existingVerified->catatan_petugas);
+        $this->assertEquals($verifiedTime, $existingVerified->verified_at);
+
+        // KASUS B (1): Baris tanpa NIB (kosong / NaN) dan tanpa Nama Proyek & Alamat Usaha
+        $importer->model([
+            'nib'              => 'NaN',
+            'nama_proyek'      => '',
+            'nama_perusahaan'  => 'Sumarni Anahan',
+            'alamat_usaha'     => '',
+            'kecamatan_usaha'  => 'Hulonthalagi',
+            'kelurahan_usaha'  => 'DONGGALA',
+            'judul_kbli'       => 'Industri Produk Roti dan Kue',
+        ]);
+
+        $nonNibRecord = DataIkm::where('nama_usaha', 'Sumarni Anahan')
+            ->where('kelurahan_id', $kelDonggala->id)
+            ->first();
+
+        $this->assertNotNull($nonNibRecord);
+        $expectedPrefix = 'NON-NIB-' . str_pad((string) $kelDonggala->id, 2, '0', STR_PAD_LEFT) . '-';
+        $this->assertStringStartsWith($expectedPrefix, (string) $nonNibRecord->nib);
+        $this->assertSame('Sumarni Anahan', $nonNibRecord->nama_pemilik);
+        $this->assertSame('Wilayah Kelurahan Donggala', $nonNibRecord->alamat);
+        $this->assertSame('10710', $nonNibRecord->kode_kbli);
+        $this->assertSame('menunggu', $nonNibRecord->status_verifikasi);
+
+        // KASUS B (2): Baris duplikat tanpa NIB dengan nama_usaha & kelurahan_id yang sama -> harus di-skip
+        $importer->model([
+            'nib'              => '',
+            'nama_proyek'      => '-',
+            'nama_perusahaan'  => '  sumarni anahan  ',
+            'alamat_usaha'     => 'Jl. Baru',
+            'kecamatan_usaha'  => 'Hulonthalagi',
+            'kelurahan_usaha'  => 'donggala',
+            'judul_kbli'       => 'Industri Produk Roti dan Kue',
+        ]);
+
+        $this->assertSame(
+            1,
+            DataIkm::where('kelurahan_id', $kelDonggala->id)
+                ->whereRaw('LOWER(TRIM(nama_usaha)) = ?', ['sumarni anahan'])
+                ->count()
+        );
+    }
+
+    public function test_kelurahan_can_save_tidak_ditemukan_without_required_dynamic_instruments(): void
+    {
+        $kel = $this->kelurahan('Ipilo', 'Kota Timur');
+        $ikm = $this->ikm($kel, ['nib' => 'NON-NIB-02-75C1F2AE']);
+        $kelUser = User::create([
+            'name'         => 'Petugas Ipilo',
+            'email'        => 'ipilo@test.id',
+            'password'     => bcrypt('password'),
+            'role'         => 'kelurahan',
+            'kelurahan_id' => $kel->id,
+        ]);
+
+        \App\Models\FormVerifikasi::seedDefaults();
+
+        // 1. Jika status 'ditemukan' tanpa mengisi instrumen wajib -> ditolak dengan session error
+        $this->actingAs($kelUser)
+            ->patch(route('ikm.updateStatus', $ikm), [
+                'status_verifikasi' => 'ditemukan',
+                'catatan_petugas'   => 'Coba tanpa instrumen',
+            ])
+            ->assertSessionHas('error');
+
+        $ikm->refresh();
+        $this->assertSame('menunggu', $ikm->status_verifikasi);
+
+        // 2. Jika status 'tidak_ditemukan' tanpa mengisi instrumen wajib -> BERHASIL disimpan (bypass required instrumen)
+        $this->actingAs($kelUser)
+            ->patch(route('ikm.updateStatus', $ikm), [
+                'status_verifikasi' => 'tidak_ditemukan',
+                'catatan_petugas'   => 'Usaha tutup permanen dan pindah alamat',
+            ])
+            ->assertSessionHas('success')
+            ->assertSessionMissing('error');
+
+        $ikm->refresh();
+        $this->assertSame('tidak_ditemukan', $ikm->status_verifikasi);
+        $this->assertSame('Usaha tutup permanen dan pindah alamat', $ikm->catatan_petugas);
+        $this->assertNotNull($ikm->verified_at);
+        $this->assertSame($kelUser->id, $ikm->verified_by);
+    }
+
+    public function test_verification_syncs_new_nib_to_main_database_column_and_hides_non_nib_code(): void
+    {
+        $kel = $this->kelurahan('Bugis', 'Dumbo Raya');
+        $ikm = $this->ikm($kel, [
+            'nib'               => 'NON-NIB-11-75C1F2AE',
+            'nama_usaha'        => 'Kue Tradisional Bugis',
+            'status_verifikasi' => 'tidak_ditemukan',
+            'verified_at'       => now(),
+        ]);
+
+        // 1. Pastikan accessor hasRealNib() & nib_display menyembunyikan kode NON-NIB-...
+        $this->assertFalse($ikm->hasRealNib());
+        $this->assertSame('Tidak ada NIB', $ikm->nib_display);
+
+        // 2. Pastikan LaporanIkmExport juga menampilkan 'Tidak ada NIB' (bukan NON-NIB-...)
+        $exporter = new \App\Exports\LaporanIkmExport();
+        $mappedRow = $exporter->map($ikm);
+        $this->assertSame('Tidak ada NIB', $mappedRow[1]);
+
+        // 3. Pastikan tampilan tabel Admin Industri menampilkan badge 'Tidak ada NIB'
+        $admin = $this->industri();
+        $this->actingAs($admin)
+            ->get(route('industri.data-ikm'))
+            ->assertOk()
+            ->assertSee('Tidak ada NIB');
+
+        // 4. Saat petugas kelurahan memverifikasi sebagai 'ditemukan' dan menginput NIB baru,
+        //    kolom utama data_ikms.nib langsung ter-update
+        $kelUser = User::create([
+            'name'         => 'Petugas Bugis',
+            'email'        => 'bugis@test.id',
+            'password'     => bcrypt('password'),
+            'role'         => 'kelurahan',
+            'kelurahan_id' => $kel->id,
+        ]);
+
+        \App\Models\FormVerifikasi::seedDefaults();
+        \Illuminate\Support\Facades\Storage::fake('public');
+
+        $this->actingAs($kelUser)
+            ->patch(route('ikm.updateStatus', $ikm), [
+                'status_verifikasi' => 'ditemukan',
+                'nib'               => '9120304050607',
+                'catatan_petugas'   => 'Pelaku usaha menunjukkan NIB OSS',
+                'jawaban' => [
+                    'foto_tempat_usaha'  => \Illuminate\Http\UploadedFile::fake()->image('lokasi.jpg'),
+                    'koordinat_lokasi'   => '0.541234, 123.061234',
+                    'status_operasional' => 'Aktif Berproduksi',
+                ],
+            ])
+            ->assertSessionHas('success');
+
+        $ikm->refresh();
+        $this->assertTrue($ikm->hasRealNib());
+        $this->assertSame('9120304050607', $ikm->nib);
+        $this->assertSame('9120304050607', $ikm->nib_display);
+        $this->assertSame('ditemukan', $ikm->status_verifikasi);
+
+        // 5. Di tabel Master Data IKM sekarang langsung tampil NIB baru
+        $this->actingAs($admin)
+            ->get(route('industri.data-ikm'))
+            ->assertOk()
+            ->assertSee('9120304050607');
+    }
 }
 
 

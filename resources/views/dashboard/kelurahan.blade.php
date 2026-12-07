@@ -11,14 +11,28 @@
         activeIkm: null,
         formAction: '',
         selectedStatus: 'ditemukan',
+        inputNib: '',
         catatanPetugas: '',
         answers: {},
         geoLoading: false,
+
+        get status() { return this.selectedStatus; },
+        set status(val) { this.selectedStatus = val; },
+
+        isRealNib(nib) {
+            const val = String(nib || '').trim();
+            return val !== '' && val !== '-' && !val.toUpperCase().startsWith('NON-NIB-');
+        },
+
+        displayNib(nib) {
+            return this.isRealNib(nib) ? String(nib).trim() : 'Tidak ada NIB';
+        },
 
         openVerifikasi(ikm, defaultStatus = 'ditemukan') {
             this.activeIkm = ikm;
             this.formAction = '{{ url('/ikm') }}/' + ikm.id + '/status';
             this.selectedStatus = (ikm.status_verifikasi && ikm.status_verifikasi !== 'menunggu') ? ikm.status_verifikasi : defaultStatus;
+            this.inputNib = this.isRealNib(ikm.nib) ? String(ikm.nib).trim() : '';
             this.catatanPetugas = ikm.catatan_petugas || '';
 
             // Ekstrak data verifikasi tersimpan
@@ -97,24 +111,6 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-7">
 
-            {{-- ===== FLASH MESSAGES ===== --}}
-            @if (session('success'))
-                <div class="flex items-start gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-4">
-                    <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                    </svg>
-                    <p class="text-sm font-semibold">{{ session('success') }}</p>
-                </div>
-            @endif
-            @if (session('error'))
-                <div class="flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4">
-                    <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9V5a1 1 0 112 0v4a1 1 0 01-2 0zm0 4a1 1 0 112 0 1 1 0 01-2 0z" clip-rule="evenodd"/>
-                    </svg>
-                    <p class="text-sm font-semibold">{{ session('error') }}</p>
-                </div>
-            @endif
-
             {{-- ===== STATISTIK KARTU ===== --}}
             @php
                 $totalIkm       = $dataIkms->count();
@@ -124,7 +120,7 @@
                 $pctSelesai     = $totalIkm > 0 ? round((($totalDitemukan + $totalTidak) / $totalIkm) * 100) : 0;
             @endphp
 
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col gap-1">
                     <div class="flex items-center justify-between">
                         <span class="text-xs font-semibold text-gray-400 uppercase tracking-wider">Total IKM</span>
@@ -202,7 +198,7 @@
                     </div>
 
                     {{-- Filter KBLI & Status pada Dasbor Kelurahan --}}
-                    <form method="GET" action="{{ route('dashboard') }}" class="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-50">
+                    <form method="GET" action="{{ route('dashboard') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-gray-50">
                         <div>
                             <label class="block text-xs font-semibold text-gray-600 mb-1">KBLI / Jenis Usaha</label>
                             <select name="kbli" onchange="this.form.submit()" class="rounded-lg border-gray-300 text-sm focus:ring-emerald-500 focus:border-emerald-500 w-full bg-white">
@@ -227,12 +223,12 @@
                                 <option value="tidak_ditemukan" {{ request('status') === 'tidak_ditemukan' ? 'selected' : '' }}>Tidak Ditemukan</option>
                             </select>
                         </div>
-                        <div class="flex items-end gap-2">
-                            <button type="submit" class="inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 transition-colors">
+                        <div class="flex flex-col sm:flex-row sm:items-end gap-2">
+                            <button type="submit" class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 transition-colors">
                                 Terapkan Filter
                             </button>
                             @if(request()->hasAny(['kbli', 'status']))
-                                <a href="{{ route('dashboard') }}" class="inline-flex items-center gap-1 text-xs font-medium text-gray-500 hover:text-red-500 py-2">
+                                <a href="{{ route('dashboard') }}" class="inline-flex items-center justify-center gap-1 text-xs font-medium text-gray-500 hover:text-red-500 py-2">
                                     Reset
                                 </a>
                             @endif
@@ -271,10 +267,16 @@
                                         <td class="px-5 py-4 text-xs text-gray-400 tabular-nums">{{ $i + 1 }}</td>
                                         
                                         {{-- NIB --}}
-                                        <td class="px-5 py-4">
-                                            <span class="font-mono text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
-                                                {{ $ikm->nib ?? '—' }}
-                                            </span>
+                                        <td class="px-5 py-4 whitespace-nowrap">
+                                            @if($ikm->hasRealNib())
+                                                <span class="font-mono text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">
+                                                    {{ $ikm->nib_display }}
+                                                </span>
+                                            @else
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">
+                                                    Tidak ada NIB
+                                                </span>
+                                            @endif
                                         </td>
 
                                         {{-- Usaha & Pemilik --}}
@@ -405,7 +407,7 @@
              x-transition:enter="transition ease-out duration-250"
              x-transition:enter-start="opacity-0 scale-95 translate-y-4"
              x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-             class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-8 z-10 border border-slate-100 flex flex-col max-h-[90vh]">
+             class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-8 z-10 border border-slate-100 flex flex-col max-h-[85vh]">
 
             {{-- Header Modal --}}
             <div class="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-5 text-white flex-shrink-0">
@@ -428,17 +430,19 @@
             </div>
 
             {{-- Body Scrollable --}}
-            <form :action="formAction" method="POST" enctype="multipart/form-data" class="flex flex-col flex-1 overflow-y-auto">
+            <form :action="formAction" method="POST" enctype="multipart/form-data" class="flex flex-col flex-1 min-h-0">
                 @csrf
                 @method('PATCH')
 
-                <div class="p-6 space-y-6 flex-1 overflow-y-auto">
+                <div class="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto">
 
                     {{-- Info Ringkas IKM Terpilih --}}
                     <template x-if="activeIkm">
                         <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                             <div>
-                                <span class="text-[10px] font-mono bg-white px-2 py-0.5 rounded border text-slate-500 font-semibold" x-text="'NIB: ' + (activeIkm.nib || '—')"></span>
+                                <span class="text-[10px] px-2 py-0.5 rounded border font-semibold"
+                                      :class="isRealNib(activeIkm.nib) ? 'font-mono bg-white text-slate-500 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                                      x-text="'NIB: ' + displayNib(activeIkm.nib)"></span>
                                 <h4 class="text-sm font-bold text-slate-800 mt-1" x-text="activeIkm.nama_usaha"></h4>
                                 <p class="text-slate-500 mt-0.5" x-text="'Pemilik: ' + (activeIkm.nama_pemilik || '—')"></p>
                                 <p class="text-slate-400 mt-0.5 text-[11px]" x-text="'Alamat: ' + (activeIkm.alamat || '—')"></p>
@@ -483,8 +487,30 @@
                         </div>
                     </div>
 
-                    {{-- 2. DYNAMIC INSTRUMENTS RENDERING --}}
-                    <div class="border-t border-gray-100 pt-5 space-y-4">
+                    {{-- 1B. INPUT / SINKRONISASI NIB (TAMPIL SAAT DITEMUKAN) --}}
+                    <div x-show="selectedStatus === 'ditemukan'" x-transition class="border-t border-gray-100 pt-5 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <label for="verifikasi-input-nib" class="block text-xs font-bold text-gray-800">
+                                Nomor Induk Berusaha (NIB)
+                                <span class="text-gray-400 font-normal text-[11px] ml-1">(Opsional — isi jika pelaku usaha sudah memiliki NIB)</span>
+                            </label>
+                            <span class="text-[10px] font-semibold px-2 py-0.5 rounded border"
+                                  :class="isRealNib(activeIkm?.nib) ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                                  x-text="isRealNib(activeIkm?.nib) ? 'NIB Terdaftar' : 'Tidak ada NIB'"></span>
+                        </div>
+                        <input type="text" id="verifikasi-input-nib" name="nib"
+                               x-model="inputNib"
+                               :disabled="selectedStatus === 'tidak_ditemukan'"
+                               maxlength="50"
+                               placeholder="Masukkan 13 digit NIB jika pelaku usaha sudah memiliki NIB"
+                               class="w-full text-xs font-mono border border-gray-200 rounded-xl px-3.5 py-2.5 bg-white focus:ring-2 focus:ring-emerald-400 focus:outline-none">
+                        <p class="text-[11px] text-gray-400">
+                            Apabila diisi, NIB ini akan otomatis memperbarui kolom NIB utama di seluruh halaman sistem.
+                        </p>
+                    </div>
+
+                    {{-- 2. DYNAMIC INSTRUMENTS RENDERING (SEMBUNYIKAN & NONAKTIFKAN SAAT TIDAK DITEMUKAN) --}}
+                    <div x-show="selectedStatus === 'ditemukan'" x-transition class="border-t border-gray-100 pt-5 space-y-4">
                         <div class="flex items-center justify-between mb-1">
                             <h4 class="text-xs font-bold text-gray-700 uppercase tracking-wider">
                                 Instrumen Verifikasi Lapangan
@@ -531,6 +557,8 @@
                                         </template>
 
                                         <input type="file" name="jawaban[{{ $item->slug }}]" accept="image/*,application/pdf"
+                                               :disabled="selectedStatus === 'tidak_ditemukan'"
+                                               :required="selectedStatus === 'ditemukan' && {{ $item->is_required ? 'true' : 'false' }} && !answers['{{ $item->slug }}']"
                                                class="block w-full text-xs text-gray-500 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-emerald-100 file:text-emerald-800 hover:file:bg-emerald-200 border border-gray-200 rounded-xl cursor-pointer bg-white">
                                         <p class="text-[10px] text-gray-400 mt-1">Format: JPG, PNG, atau PDF. Maksimal 10 MB.</p>
                                     </div>
@@ -543,6 +571,8 @@
                                                 <input type="text" id="input-coord-{{ $item->slug }}" name="jawaban[{{ $item->slug }}]"
                                                        :value="answers['{{ $item->slug }}'] || ''"
                                                        @input="answers['{{ $item->slug }}'] = $event.target.value"
+                                                       :disabled="selectedStatus === 'tidak_ditemukan'"
+                                                       :required="selectedStatus === 'ditemukan' && {{ $item->is_required ? 'true' : 'false' }}"
                                                        placeholder="cth: 0.540123, 123.059421"
                                                        class="w-full text-xs font-mono border border-gray-200 rounded-xl px-3.5 py-2.5 bg-white focus:ring-2 focus:ring-blue-400 focus:outline-none pr-10">
                                                 
@@ -556,6 +586,7 @@
                                             </div>
 
                                             <button type="button" @click="getGPSLocation('{{ $item->slug }}')"
+                                                    :disabled="selectedStatus === 'tidak_ditemukan'"
                                                     class="inline-flex items-center gap-1.5 px-3 py-2.5 rounded-xl text-xs font-bold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 active:scale-95 transition flex-shrink-0">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                                                 <span>Ambil GPS</span>
@@ -569,6 +600,8 @@
                                         <select name="jawaban[{{ $item->slug }}]"
                                                 :value="answers['{{ $item->slug }}'] || ''"
                                                 @change="answers['{{ $item->slug }}'] = $event.target.value"
+                                                :disabled="selectedStatus === 'tidak_ditemukan'"
+                                                :required="selectedStatus === 'ditemukan' && {{ $item->is_required ? 'true' : 'false' }}"
                                                 class="w-full text-xs border border-gray-200 rounded-xl px-3.5 py-2.5 bg-white focus:ring-2 focus:ring-emerald-400 focus:outline-none">
                                             <option value="">-- Pilih Opsi --</option>
                                             @if (is_array($item->opsi_pilihan))
@@ -587,6 +620,8 @@
                                         <textarea name="jawaban[{{ $item->slug }}]" rows="2"
                                                   :value="answers['{{ $item->slug }}'] || ''"
                                                   @input="answers['{{ $item->slug }}'] = $event.target.value"
+                                                  :disabled="selectedStatus === 'tidak_ditemukan'"
+                                                  :required="selectedStatus === 'ditemukan' && {{ $item->is_required ? 'true' : 'false' }}"
                                                   placeholder="Masukkan catatan / hasil pengecekan..."
                                                   class="w-full text-xs border border-gray-200 rounded-xl px-3.5 py-2.5 bg-white focus:ring-2 focus:ring-emerald-400 focus:outline-none resize-none"></textarea>
                                     </div>
@@ -599,11 +634,12 @@
 
                     {{-- 3. CATATAN PETUGAS --}}
                     <div class="border-t border-gray-100 pt-5">
-                        <label class="block text-xs font-bold text-gray-700 mb-1.5">
+                        <label class="block text-xs font-bold text-gray-700 mb-1.5"
+                               x-text="selectedStatus === 'tidak_ditemukan' ? 'Catatan / Alasan Tidak Ditemukan (Opsional)' : 'Catatan Tambahan Petugas Kelurahan'">
                             Catatan Tambahan Petugas Kelurahan
                         </label>
                         <textarea name="catatan_petugas" rows="2" x-model="catatanPetugas"
-                                  placeholder="Tuliskan temuan penting lain di lapangan (opsional)"
+                                  :placeholder="selectedStatus === 'tidak_ditemukan' ? 'Tuliskan alasan tidak ditemukan (opsional, misal: tutup permanen, pindah alamat, tidak dikenal warga)' : 'Tuliskan temuan penting lain di lapangan (opsional)'"
                                   class="w-full text-xs border border-gray-200 rounded-xl px-3.5 py-2.5 focus:ring-2 focus:ring-emerald-400 focus:outline-none resize-none"></textarea>
                     </div>
 
@@ -643,7 +679,7 @@
             x-transition:enter="transition ease-out duration-250"
             x-transition:enter-start="opacity-0 scale-95 translate-y-4"
             x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-            class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl ring-1 ring-black/5 overflow-hidden"
+            class="relative w-full max-w-md bg-white rounded-2xl shadow-2xl ring-1 ring-black/5 max-h-[85vh] overflow-y-auto"
         >
             <div class="bg-gradient-to-r from-emerald-600 to-emerald-700 px-6 py-5">
                 <div class="flex items-center justify-between">

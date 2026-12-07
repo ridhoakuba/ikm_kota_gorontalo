@@ -17,34 +17,6 @@
     <div class="py-8">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-7">
 
-            {{-- ===== FLASH MESSAGES ===== --}}
-            @if (session('success'))
-                <div class="flex items-start gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-4">
-                    <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                    </svg>
-                    <p class="text-sm font-medium">{{ session('success') }}</p>
-                </div>
-            @endif
-            @if (session('error'))
-                <div class="flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4">
-                    <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-                        <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9V5a1 1 0 112 0v4a1 1 0 01-2 0zm0 4a1 1 0 112 0 1 1 0 01-2 0z" clip-rule="evenodd"/>
-                    </svg>
-                    <p class="text-sm font-medium">{{ session('error') }}</p>
-                </div>
-            @endif
-            @if ($errors->any())
-                <div class="bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4">
-                    <p class="font-semibold text-sm mb-2">Terdapat kesalahan:</p>
-                    <ul class="list-disc list-inside text-sm space-y-1">
-                        @foreach ($errors->all() as $error)
-                            <li>{{ $error }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            @endif
-
             {{-- ===== STATISTIK KARTU ===== --}}
             @php
                 $totalIkm       = $dataIkms->count();
@@ -54,7 +26,7 @@
                 $pctDitemukan   = $totalIkm > 0 ? round(($totalDitemukan / $totalIkm) * 100) : 0;
             @endphp
 
-            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
                 {{-- Total --}}
                 <div class="bg-white rounded-2xl border border-gray-100 shadow-sm p-5 flex flex-col gap-1">
                     <div class="flex items-center justify-between">
@@ -255,8 +227,12 @@
                                 @foreach ($dataIkms as $i => $ikm)
                                     <tr class="{{ $i % 2 === 0 ? 'bg-white' : 'bg-gray-50/60' }} hover:bg-blue-50/40 transition-colors duration-100">
                                         <td class="px-5 py-3.5 text-xs text-gray-400 tabular-nums">{{ $i + 1 }}</td>
-                                        <td class="px-5 py-3.5">
-                                            <span class="font-mono text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded">{{ $ikm->nib ?? '-' }}</span>
+                                        <td class="px-5 py-3.5 whitespace-nowrap">
+                                            @if($ikm->hasRealNib())
+                                                <span class="font-mono text-xs text-gray-600 bg-gray-100 px-2 py-0.5 rounded border border-gray-200">{{ $ikm->nib_display }}</span>
+                                            @else
+                                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">Tidak ada NIB</span>
+                                            @endif
                                         </td>
                                         <td class="px-5 py-3.5 font-medium text-gray-800 max-w-[200px]">
                                             <span class="line-clamp-2">{{ $ikm->nama_usaha ?: '-' }}</span>

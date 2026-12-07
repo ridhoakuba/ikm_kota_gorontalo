@@ -13,6 +13,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
 use Illuminate\View\View;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -300,14 +301,15 @@ class IkmController extends Controller
         $this->authorizeIndustri();
 
         $request->validate([
-            'file_excel' => ['required', 'file', 'mimes:xlsx,xls', 'max:10240'],
+            'file_excel' => ['required', 'file', 'mimes:xlsx,xls,csv', 'max:10240'],
         ], [
             'file_excel.required' => 'Silakan pilih file Excel terlebih dahulu.',
-            'file_excel.mimes'    => 'File harus berformat .xlsx atau .xls.',
+            'file_excel.mimes'    => 'File harus berformat .xlsx, .xls, atau .csv.',
             'file_excel.max'      => 'Ukuran file maksimal 10 MB.',
         ]);
 
         try {
+            @set_time_limit(0);
             Excel::import(new IkmImport(), $request->file('file_excel'));
 
             return redirect()->route('industri.data-ikm')
@@ -487,8 +489,38 @@ class IkmController extends Controller
     {
         $this->authorizeIndustri();
 
-        $filename = 'laporan-ikm-tidak-ditemukan-' . now()->format('Ymd-His') . '.xlsx';
-        return Excel::download(new LaporanIkmExport(), $filename);
+        return Excel::download(new LaporanIkmExport(), 'Laporan_IKM_Bermasalah_' . date('Y-m-d') . '.xlsx');
+    }
+
+    /**
+     * Cetak Surat Keterangan Hasil Verifikasi Lapangan IKM (Tidak Ditemukan) dalam PDF.
+     * Mengikuti filter kecamatan / tindak lanjut yang sedang aktif di halaman laporan.
+     */
+    public function cetakSuratTidakDitemukan(Request $request)
+    {
+        $this->authorizeIndustri();
+
+        $query = DataIkm::with('kelurahan')
+            ->where('status_verifikasi', DataIkm::STATUS_TIDAK_DITEMUKAN)
+            ->orderBy('kelurahan_id')
+            ->orderBy('nama_usaha');
+
+        if ($request->filled('kecamatan')) {
+            $query->whereHas('kelurahan', fn ($q) => $q->where('kecamatan', $request->kecamatan));
+        }
+        if ($request->filled('kelurahan_id')) {
+            $query->where('kelurahan_id', $request->kelurahan_id);
+        }
+        if ($request->filled('tindak')) {
+            $query->where('ditindaklanjuti', (bool) $request->tindak);
+        }
+
+        $ikms = $query->get();
+        $tanggalSurat = \Carbon\Carbon::now()->locale('id')->translatedFormat('d F Y');
+
+        return \Barryvdh\DomPDF\Facade\Pdf::loadView('industri.laporan.surat-tidak-ditemukan', compact('ikms', 'tanggalSurat'))
+            ->setPaper([0, 0, 609.45, 935.43], 'portrait')
+            ->download('Surat_Keterangan_IKM_Tidak_Ditemukan_' . date('Y-m-d') . '.pdf');
     }
 
     // =========================================================================
@@ -525,6 +557,7 @@ class IkmController extends Controller
                     DataIkm::STATUS_TIDAK_DITEMUKAN,
                 ]),
             ],
+            'nib'              => ['nullable', 'string', 'max:255'],
             'catatan_petugas'  => ['nullable', 'string', 'max:1000'],
             'kode_kbli'        => ['nullable', 'string', 'max:20'],
             'jenis_usaha'      => ['nullable', 'string', 'max:255'],
@@ -532,6 +565,42 @@ class IkmController extends Controller
             'izin_bpom'        => ['nullable', 'string', 'max:100'],
             'pirt'             => ['nullable', 'string', 'max:100'],
         ]);
+
+        // Sinkronisasi input NIB baru dari form verifikasi (atau payload instrumen dinamis) ke kolom utama data_ikms.nib
+        $candidateNib = $request->input('nib');
+        if ($candidateNib === null || trim((string) $candidateNib) === '') {
+            $jawabanRaw = $request->input('jawaban', []);
+            if (is_array($jawabanRaw)) {
+                foreach (['nib', 'nomor_induk_berusaha', 'no_nib'] as $nibKey) {
+                    if (!empty($jawabanRaw[$nibKey]) && is_string($jawabanRaw[$nibKey])) {
+                        $candidateNib = $jawabanRaw[$nibKey];
+                        break;
+                    }
+                }
+            }
+        }
+
+        $cleanInputNib = $candidateNib !== null ? trim((string) $candidateNib) : '';
+        $nibPayload = [];
+        if (
+            $cleanInputNib !== ''
+            && $cleanInputNib !== '-'
+            && !str_starts_with(strtoupper($cleanInputNib), 'NON-NIB-')
+        ) {
+            $request->merge(['nib' => $cleanInputNib]);
+            $request->validate([
+                'nib' => [
+                    'nullable',
+                    'string',
+                    'max:255',
+                    Rule::unique('data_ikms', 'nib')->ignore($dataIkm->id),
+                ],
+            ], [
+                'nib.unique' => 'Nomor Induk Berusaha (NIB) tersebut sudah terdaftar pada data IKM lain.',
+            ]);
+
+            $nibPayload['nib'] = $cleanInputNib;
+        }
 
         // Legalitas (Halal / BPOM / PIRT) & KBLI hanya dapat diubah oleh Bidang Industri
         $legalitas = $isIndustri
@@ -569,7 +638,24 @@ class IkmController extends Controller
                 ->with('success', "Status verifikasi IKM \"{$dataIkm->nama_usaha}\" berhasil di-reset ke Menunggu.");
         }
 
-        // 2. Ambil seluruh instrumen aktif dari database (seed default jika kosong)
+        // 2. Jika status dipilih 'tidak_ditemukan', LEWATI (bypass) seluruh validasi wajib pada instrumen dinamis
+        if ($request->status_verifikasi === DataIkm::STATUS_TIDAK_DITEMUKAN) {
+            $dataIkm->update([
+                'status_verifikasi' => DataIkm::STATUS_TIDAK_DITEMUKAN,
+                'catatan_petugas'   => $request->catatan_petugas,
+                'verified_at'       => now(),
+                'verified_by'       => $user->id,
+                'updated_by_role'   => $updatedByRole,
+                'last_verified_by'  => $user->id,
+            ] + $legalitas + $nibPayload);
+
+            $oleh = $isIndustri ? 'oleh Bidang Industri' : 'lapangan';
+
+            return redirect()->back()
+                ->with('success', "Hasil verifikasi {$oleh} IKM \"{$dataIkm->nama_usaha}\" berhasil disimpan (Tidak Ditemukan / Tutup).");
+        }
+
+        // 3. Ambil seluruh instrumen aktif dari database (seed default jika kosong)
         if (FormVerifikasi::count() === 0) {
             FormVerifikasi::seedDefaults();
         }
@@ -579,6 +665,7 @@ class IkmController extends Controller
         // Admin Industri memperbarui langsung: pertahankan data lama & tidak mewajibkan instrumen lapangan
         $dataVerifikasi = $isIndustri ? $existingData : [];
         $missingRequired = [];
+        $mustValidateRequired = !$isIndustri && $request->status_verifikasi === DataIkm::STATUS_DITEMUKAN;
 
         foreach ($instrumens as $item) {
             $slug = $item->slug;
@@ -596,13 +683,16 @@ class IkmController extends Controller
                     $nilai = is_array($prev) ? ($prev['nilai'] ?? null) : $prev;
                 }
 
-                if (!$isIndustri && $item->is_required && empty($nilai)) {
+                if ($mustValidateRequired && $item->is_required && empty($nilai)) {
                     $missingRequired[] = "Instrumen \"{$item->nama_instrumen}\" wajib diunggah.";
                 }
             } else {
                 $nilai = $jawabanInput[$slug] ?? null;
+                if (($nilai === null || trim((string) $nilai) === '') && in_array($slug, ['nib', 'nomor_induk_berusaha', 'no_nib'], true) && !empty($nibPayload['nib'])) {
+                    $nilai = $nibPayload['nib'];
+                }
 
-                if (!$isIndustri && $item->is_required && (is_null($nilai) || trim((string)$nilai) === '')) {
+                if ($mustValidateRequired && $item->is_required && (is_null($nilai) || trim((string)$nilai) === '')) {
                     $missingRequired[] = "Instrumen \"{$item->nama_instrumen}\" wajib diisi.";
                 }
             }
@@ -628,7 +718,7 @@ class IkmController extends Controller
                 ->with('error', implode(' ', $missingRequired));
         }
 
-        // 3. Simpan data verifikasi, legalitas, status, tanggal, verifikator & riwayat audit
+        // 4. Simpan data verifikasi, legalitas, NIB baru, status, tanggal, verifikator & riwayat audit
         $dataIkm->update([
             'status_verifikasi' => $request->status_verifikasi,
             'catatan_petugas'   => $request->catatan_petugas,
@@ -637,7 +727,7 @@ class IkmController extends Controller
             'verified_by'       => $user->id,
             'updated_by_role'   => $updatedByRole,
             'last_verified_by'  => $user->id,
-        ] + $legalitas);
+        ] + $legalitas + $nibPayload);
 
         $label = match ($request->status_verifikasi) {
             DataIkm::STATUS_DITEMUKAN => 'Ditemukan / Aktif',
@@ -678,6 +768,43 @@ class IkmController extends Controller
 
         return redirect()->route('dashboard')
             ->with('success', 'Password berhasil diperbarui.');
+    }
+
+    /**
+     * Tandai seluruh notifikasi aktivitas verifikasi kelurahan sebagai telah dibaca.
+     */
+    public function markNotifRead(Request $request): RedirectResponse
+    {
+        $userId = auth()->id();
+
+        // Gunakan waktu terbaru dari data verifikasi atau waktu sekarang (mana yang lebih baru)
+        // dan simpan sebagai string standar (Y-m-d H:i:s) di Cache & Session agar terhindar dari
+        // TypeError maupun __PHP_Incomplete_Class saat deserialisasi.
+        $latestVerifiedAt = DataIkm::whereNotNull('verified_at')
+            ->where('status_verifikasi', '!=', 'menunggu')
+            ->max('verified_at');
+
+        $readAt = now();
+        if (is_string($latestVerifiedAt) && trim($latestVerifiedAt) !== '') {
+            try {
+                $latestCarbon = \Carbon\Carbon::parse($latestVerifiedAt);
+                if ($latestCarbon->gt($readAt)) {
+                    $readAt = $latestCarbon;
+                }
+            } catch (\Throwable $e) {
+                // Abaikan jika gagal parse, gunakan now()
+            }
+        }
+
+        $readAtString = $readAt->format('Y-m-d H:i:s');
+
+        if ($userId) {
+            \Illuminate\Support\Facades\Cache::forever("notif_read_at_user_{$userId}", $readAtString);
+        }
+        $request->session()->put('notif_read_at', $readAtString);
+
+        return redirect()->back()
+            ->with('success', 'Seluruh notifikasi aktivitas verifikasi telah ditandai dibaca.');
     }
 
     // =========================================================================

@@ -3,23 +3,18 @@
     <div x-data="{
         modalBuktiOpen: false,
         selectedIkm: null,
+        isRealNib(nib) {
+            const val = String(nib || '').trim();
+            return val !== '' && val !== '-' && !val.toUpperCase().startsWith('NON-NIB-');
+        },
+        displayNib(nib) {
+            return this.isRealNib(nib) ? String(nib).trim() : 'Tidak ada NIB';
+        },
         openBukti(ikm) {
             this.selectedIkm = ikm;
             this.modalBuktiOpen = true;
         }
     }">
-
-        {{-- ===== FLASH MESSAGES ===== --}}
-        @if (session('success'))
-            <div class="mb-6 flex items-start gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-4">
-                <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold">{{ session('success') }}</p>
-                </div>
-            </div>
-        @endif
 
         {{-- ===== SUMMARY CARDS ===== --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -67,41 +62,42 @@
                         </svg>
                         Ekspor Excel
                     </a>
-                    <button onclick="window.print()"
+                    <a href="{{ route('industri.laporan.cetak-surat', request()->only(['kecamatan', 'kelurahan_id', 'tindak'])) }}"
                             id="btn-print"
+                            title="Unduh Surat Keterangan PDF"
                             class="inline-flex items-center gap-2 bg-slate-700 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-slate-800 active:scale-95 transition-all duration-150 shadow-sm">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
                         </svg>
-                        Print
-                    </button>
+                        Cetak Surat PDF
+                    </a>
                 </div>
             </div>
 
             {{-- Filter --}}
             <div class="px-6 py-3 border-b border-slate-50 bg-slate-50/60">
-                <form method="GET" action="{{ route('industri.laporan') }}" class="flex flex-wrap items-center gap-3">
+                <form method="GET" action="{{ route('industri.laporan') }}" class="grid grid-cols-1 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center gap-3">
                     <select name="kecamatan" id="laporan-kecamatan"
-                            class="text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 text-slate-700">
+                            class="w-full lg:w-auto text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 text-slate-700">
                         <option value="">Semua Kecamatan</option>
                         @foreach ($kecamatans as $kec)
                             <option value="{{ $kec }}" {{ request('kecamatan') === $kec ? 'selected' : '' }}>{{ $kec }}</option>
                         @endforeach
                     </select>
                     <select name="tindak" id="laporan-tindak"
-                            class="text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 text-slate-700">
+                            class="w-full lg:w-auto text-sm border border-slate-200 rounded-xl px-3 py-2 bg-white focus:outline-none focus:ring-2 focus:ring-red-500 text-slate-700">
                         <option value="">Semua Status Tindak Lanjut</option>
                         <option value="0" {{ request('tindak') === '0' ? 'selected' : '' }}>⏳ Belum Ditindaklanjuti</option>
                         <option value="1" {{ request('tindak') === '1' ? 'selected' : '' }}>✅ Sudah Ditindaklanjuti</option>
                     </select>
-                    <button type="submit" class="inline-flex items-center gap-1.5 bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-red-700 transition-colors">
+                    <button type="submit" class="w-full sm:w-auto justify-center inline-flex items-center gap-1.5 bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-red-700 transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                         </svg>
                         Filter
                     </button>
                     @if(request()->hasAny(['kecamatan','tindak']))
-                        <a href="{{ route('industri.laporan') }}" class="text-xs text-slate-400 hover:text-red-500 transition-colors">Reset</a>
+                        <a href="{{ route('industri.laporan') }}" class="text-xs text-slate-400 hover:text-red-500 transition-colors text-center">Reset</a>
                     @endif
                 </form>
             </div>
@@ -134,8 +130,12 @@
                                     <td class="px-5 py-3.5 text-xs text-slate-400 tabular-nums">{{ $laporans->firstItem() + $i }}</td>
                                     
                                     {{-- NIB --}}
-                                    <td class="px-5 py-3.5">
-                                        <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border">{{ $ikm->nib ?? '—' }}</span>
+                                    <td class="px-5 py-3.5 whitespace-nowrap">
+                                        @if($ikm->hasRealNib())
+                                            <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ $ikm->nib_display }}</span>
+                                        @else
+                                            <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">Tidak ada NIB</span>
+                                        @endif
                                     </td>
 
                                     {{-- Nama Usaha & Pemilik --}}
@@ -264,7 +264,7 @@
                  x-transition:enter="transition ease-out duration-250"
                  x-transition:enter-start="opacity-0 scale-95 translate-y-4"
                  x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-8 z-10 border border-slate-100 flex flex-col max-h-[90vh]">
+                 class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-8 z-10 border border-slate-100 flex flex-col max-h-[85vh]">
                 
                 {{-- Header Modal --}}
                 <div class="bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-5 text-white flex-shrink-0">
@@ -287,13 +287,15 @@
                 </div>
 
                 {{-- Body Modal --}}
-                <div class="p-6 space-y-6 flex-1 overflow-y-auto" x-show="selectedIkm">
+                <div class="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto" x-show="selectedIkm">
                     
                     {{-- Detail Identitas IKM --}}
                     <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
                         <div>
                             <div class="flex items-center gap-2">
-                                <span class="font-mono text-[11px] font-bold bg-white px-2 py-0.5 rounded border text-slate-600" x-text="'NIB: ' + (selectedIkm?.nib || '—')"></span>
+                                <span class="text-[11px] font-bold px-2 py-0.5 rounded border"
+                                      :class="isRealNib(selectedIkm?.nib) ? 'font-mono bg-white text-slate-600 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                                      x-text="'NIB: ' + displayNib(selectedIkm?.nib)"></span>
                                 <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
                                       :class="selectedIkm?.status_verifikasi === 'ditemukan' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
                                       x-text="selectedIkm?.status_verifikasi === 'ditemukan' ? 'Ditemukan' : 'Tidak Ditemukan'"></span>
@@ -310,7 +312,7 @@
                     </div>
 
                     {{-- Informasi Petugas & Waktu --}}
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div class="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-100">
                             <p class="text-[10px] uppercase font-bold text-blue-500 tracking-wider">Petugas Verifikasi</p>
                             <p class="text-sm font-bold text-blue-950 mt-0.5" x-text="selectedIkm?.verified_by?.name || (selectedIkm?.verified_by ? 'Petugas Kelurahan' : '—')"></p>

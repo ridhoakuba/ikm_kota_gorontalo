@@ -38,6 +38,42 @@ class DataIkm extends Model
         'verified_at'       => 'datetime',
     ];
 
+    protected $appends = [
+        'has_real_nib',
+        'nib_display',
+    ];
+
+    protected $attributes = [
+        'nama_usaha'        => '-',
+        'nama_pemilik'      => '-',
+        'alamat'            => '-',
+        'jenis_usaha'       => '-',
+        'status_verifikasi' => 'menunggu',
+    ];
+
+    protected static function booted(): void
+    {
+        static::saving(function (self $model) {
+            if ($model->nama_usaha === null || trim((string) $model->nama_usaha) === '') {
+                $model->nama_usaha = ($model->nama_pemilik !== null && trim((string) $model->nama_pemilik) !== '')
+                    ? trim((string) $model->nama_pemilik)
+                    : '-';
+            }
+            if ($model->nama_pemilik === null || trim((string) $model->nama_pemilik) === '') {
+                $model->nama_pemilik = '-';
+            }
+            if ($model->alamat === null || trim((string) $model->alamat) === '') {
+                $namaKel = $model->relationLoaded('kelurahan') && $model->kelurahan
+                    ? $model->kelurahan->nama_kelurahan
+                    : null;
+                $model->alamat = $namaKel ? ('Wilayah Kelurahan ' . $namaKel) : '-';
+            }
+            if ($model->jenis_usaha === null) {
+                $model->jenis_usaha = '-';
+            }
+        });
+    }
+
     /**
      * Status verifikasi yang tersedia.
      */
@@ -119,5 +155,34 @@ class DataIkm extends Model
 
         $val = $this->data_verifikasi[$slug];
         return is_array($val) ? ($val['nilai'] ?? null) : $val;
+    }
+
+    /**
+     * Periksa apakah IKM sudah memiliki NIB asli (bukan null, kosong, '-', atau diawali 'NON-NIB-').
+     */
+    public function hasRealNib(): bool
+    {
+        $nib = trim((string) ($this->nib ?? ''));
+        if ($nib === '' || $nib === '-' || str_starts_with(strtoupper($nib), 'NON-NIB-')) {
+            return false;
+        }
+
+        return true;
+    }
+
+    /**
+     * Accessor has_real_nib untuk serialisasi JSON (Alpine.js).
+     */
+    public function getHasRealNibAttribute(): bool
+    {
+        return $this->hasRealNib();
+    }
+
+    /**
+     * Accessor nib_display: kembalikan 'Tidak ada NIB' jika belum memiliki NIB asli.
+     */
+    public function getNibDisplayAttribute(): string
+    {
+        return $this->hasRealNib() ? trim((string) $this->nib) : 'Tidak ada NIB';
     }
 }

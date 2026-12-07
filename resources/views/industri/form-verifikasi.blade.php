@@ -27,34 +27,6 @@
         }
     }">
 
-        {{-- ===== FLASH MESSAGES ===== --}}
-        @if (session('success'))
-            <div class="mb-6 flex items-start gap-3 bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-4">
-                <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-emerald-500" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clip-rule="evenodd"/>
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold">{{ session('success') }}</p>
-                </div>
-            </div>
-        @endif
-
-        @if ($errors->any())
-            <div class="mb-6 flex items-start gap-3 bg-red-50 border border-red-200 text-red-800 rounded-2xl px-5 py-4">
-                <svg class="w-5 h-5 flex-shrink-0 mt-0.5 text-red-500" fill="currentColor" viewBox="0 0 20 20">
-                    <path fill-rule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm-1-9V5a1 1 0 112 0v4a1 1 0 01-2 0zm0 4a1 1 0 112 0 1 1 0 01-2 0z" clip-rule="evenodd"/>
-                </svg>
-                <div>
-                    <p class="text-sm font-semibold">Terdapat kesalahan input:</p>
-                    <ul class="text-xs list-disc list-inside mt-1 space-y-0.5">
-                        @foreach ($errors->all() as $err)
-                            <li>{{ $err }}</li>
-                        @endforeach
-                    </ul>
-                </div>
-            </div>
-        @endif
-
         <div class="grid grid-cols-1 xl:grid-cols-3 gap-6">
 
             {{-- Kolom Kiri: Daftar Instrumen Dinamis (2 Kolom) --}}
@@ -302,7 +274,7 @@
                                       class="w-full text-xs font-mono border border-amber-200 rounded-lg p-2.5 bg-white focus:outline-none focus:ring-2 focus:ring-amber-400 text-slate-800"></textarea>
                         </div>
 
-                        <div class="grid grid-cols-2 gap-3 items-center">
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-center">
                             {{-- Urutan --}}
                             <div>
                                 <label class="block text-xs font-semibold text-slate-600 mb-1.5">Urutan Tampil</label>
@@ -351,7 +323,7 @@
                  x-transition:enter="transition ease-out duration-200"
                  x-transition:enter-start="opacity-0 scale-95"
                  x-transition:enter-end="opacity-100 scale-100"
-                 class="relative w-full max-w-lg bg-white rounded-2xl shadow-xl overflow-hidden border border-slate-100">
+                 class="relative w-full max-w-lg bg-white rounded-2xl shadow-xl max-h-[85vh] overflow-y-auto border border-slate-100">
                 
                 <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50/70">
                     <div class="flex items-center gap-2.5">
@@ -383,7 +355,7 @@
                                   class="w-full text-sm border border-slate-200 rounded-xl px-3 py-2.5 focus:ring-2 focus:ring-teal-500 focus:outline-none resize-none"></textarea>
                     </div>
 
-                    <div class="grid grid-cols-2 gap-3">
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div>
                             <label class="block text-xs font-semibold text-slate-600 mb-1">Tipe Input <span class="text-red-500">*</span></label>
                             <select name="tipe_input" x-model="editItem.tipe_input" required

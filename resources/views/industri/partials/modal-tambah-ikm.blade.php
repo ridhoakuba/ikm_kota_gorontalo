@@ -13,7 +13,7 @@
 
     <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="tambahOpen = false"></div>
 
-    <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-8 z-10 border border-slate-100 flex flex-col max-h-[90vh]">
+    <div class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-8 z-10 border border-slate-100 flex flex-col max-h-[85vh]">
 
         {{-- Header --}}
         <div class="bg-gradient-to-r from-emerald-600 to-teal-700 px-6 py-5 text-white flex-shrink-0">
@@ -35,11 +35,11 @@
             </div>
         </div>
 
-        <form action="{{ route('industri.store-manual') }}" method="POST" class="flex flex-col flex-1 overflow-y-auto">
+        <form action="{{ route('industri.store-manual') }}" method="POST" class="flex flex-col flex-1 min-h-0">
             @csrf
             <input type="hidden" name="_form" value="tambah-manual">
 
-            <div class="p-6 space-y-4 flex-1 overflow-y-auto">
+            <div class="p-4 sm:p-6 space-y-4 flex-1 min-h-0 overflow-y-auto">
 
                 @if (old('_form') === 'tambah-manual' && $errors->any())
                     <div class="p-3 bg-red-50 border border-red-200 rounded-xl text-xs text-red-700">

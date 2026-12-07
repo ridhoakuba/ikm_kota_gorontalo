@@ -143,9 +143,9 @@
                         <option value="tidak_ditemukan" {{ request('status') === 'tidak_ditemukan' ? 'selected' : '' }}>Tidak Ditemukan</option>
                     </select>
                 </div>
-                <div class="sm:col-span-2 lg:col-span-4 flex items-center gap-2">
+                <div class="sm:col-span-2 lg:col-span-4 flex flex-col sm:flex-row sm:items-center gap-2">
                     <button type="submit" id="btn-filter"
-                            class="inline-flex items-center gap-2 bg-blue-600 text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-700 transition-colors">
+                            class="w-full sm:w-auto justify-center inline-flex items-center gap-2 bg-blue-600 text-white text-xs font-semibold px-5 py-2 rounded-xl hover:bg-blue-700 transition-colors">
                         <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z"/>
                         </svg>
@@ -153,7 +153,7 @@
                     </button>
                     @if(request()->hasAny(['kecamatan', 'kelurahan_id', 'kbli', 'status']))
                         <a href="{{ route('industri.data-ikm') }}"
-                           class="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-500 transition-colors">
+                           class="inline-flex items-center justify-center gap-1.5 text-xs font-medium text-slate-500 hover:text-red-500 transition-colors">
                             <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/>
                             </svg>
@@ -192,8 +192,12 @@
                         @foreach ($dataIkms as $i => $ikm)
                             <tr class="hover:bg-blue-50/40">
                                 <td class="px-5 py-3.5 text-xs text-slate-400 tabular-nums">{{ $dataIkms->firstItem() + $i }}</td>
-                                <td class="px-5 py-3.5">
-                                    <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded">{{ $ikm->nib ?? '—' }}</span>
+                                <td class="px-5 py-3.5 whitespace-nowrap">
+                                    @if($ikm->hasRealNib())
+                                        <span class="font-mono text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded border border-slate-200">{{ $ikm->nib_display }}</span>
+                                    @else
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-amber-50 text-amber-700 border border-amber-200/80">Tidak ada NIB</span>
+                                    @endif
                                 </td>
                                 <td class="px-5 py-3.5 font-medium text-slate-800 max-w-[200px]">
                                     <span class="line-clamp-2">{{ $ikm->nama_usaha ?: '—' }}</span>
