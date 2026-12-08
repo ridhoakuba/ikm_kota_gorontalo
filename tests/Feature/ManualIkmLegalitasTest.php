@@ -136,7 +136,9 @@ class ManualIkmLegalitasTest extends TestCase
         $this->actingAs($admin)->get(route('industri.data-ikm'))
             ->assertOk()
             ->assertSee('Tambah IKM Manual')
-            ->assertSee('Detail / Edit Verifikasi')
+            ->assertDontSee('Detail / Edit Verifikasi')
+            ->assertSee('Detail IKM', false)
+            ->assertSee('Verifikasi IKM')
             ->assertDontSee('Semua Legalitas')
             ->assertDontSee('✓ Halal', false)
             ->assertDontSee('✕ BPOM', false);
@@ -417,7 +419,7 @@ class ManualIkmLegalitasTest extends TestCase
         ]);
 
         $admin = $this->industri();
-        $res = $this->actingAs($admin)->get(route('industri.ekspor'));
+        $res = $this->actingAs($admin)->get(route('industri.ekspor', ['status_verifikasi' => 'tidak_ditemukan']));
 
         $res->assertOk();
         $this->assertStringContainsString(
@@ -614,6 +616,56 @@ class ManualIkmLegalitasTest extends TestCase
             ->get(route('industri.data-ikm'))
             ->assertOk()
             ->assertSee('9120304050607');
+    }
+
+    public function test_reset_password_akun_kelurahan_and_login_with_default_password(): void
+    {
+        $admin = $this->industri();
+        $kel   = $this->kelurahan('Biawu', 'Kota Selatan');
+
+        $kelUser = User::create([
+            'name'         => 'Admin Kelurahan Biawu',
+            'email'        => 'biawu@gorontalokota.go.id',
+            'password'     => 'password_rahasia_baru_99',
+            'role'         => 'kelurahan',
+            'kelurahan_id' => $kel->id,
+        ]);
+
+        // 1. Halaman manajemen akun kelurahan merender form reset tanpa syntax quote rusak
+        $this->actingAs($admin)
+            ->get(route('industri.akun-kelurahan'))
+            ->assertOk()
+            ->assertSee(route('industri.reset-password', $kelUser), false)
+            ->assertSee('data-name="Admin Kelurahan Biawu"', false)
+            ->assertDontSee('\"password\"', false);
+
+        // 2. Admin Industri tidak boleh mereset akun Admin Industri sendiri (403)
+        $this->actingAs($admin)
+            ->post(route('industri.reset-password', $admin))
+            ->assertForbidden();
+
+        // 3. Admin Industri mereset password akun kelurahan
+        $this->actingAs($admin)
+            ->from(route('industri.akun-kelurahan'))
+            ->post(route('industri.reset-password', $kelUser))
+            ->assertRedirect(route('industri.akun-kelurahan'))
+            ->assertSessionHas('success', 'Password akun Admin Kelurahan Biawu berhasil direset ke password awal ("password").');
+
+        // Pastikan hash tersimpan benar (tidak double-hash)
+        $kelUser->refresh();
+        $this->assertTrue(\Illuminate\Support\Facades\Hash::check('password', $kelUser->password));
+        $this->assertFalse(\Illuminate\Support\Facades\Hash::check('password_rahasia_baru_99', $kelUser->password));
+
+        // 4. Logout admin, lalu uji login akun kelurahan menggunakan password default "password"
+        $this->post(route('logout'));
+        $this->assertGuest();
+
+        $this->post(route('login'), [
+            'email'    => 'biawu@gorontalokota.go.id',
+            'password' => 'password',
+        ])->assertRedirect(route('dashboard'));
+
+        $this->assertAuthenticatedAs($kelUser);
     }
 }
 

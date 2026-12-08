@@ -341,9 +341,10 @@
                                                 action="{{ route('ikm.resetPasswordKelurahan', $uk) }}"
                                                 method="POST"
                                                 id="form-reset-pw-{{ $uk->id }}"
+                                                data-name="{{ $uk->name }}"
                                                 x-data="{ loading: false }"
                                                 @submit.prevent="
-                                                    if (confirm('Reset password akun \"{{ addslashes($uk->name) }}\" ke default (\"password\")?')) {
+                                                    if (confirm('Reset password akun ' + $el.dataset.name + ' ke password awal (password)?')) {
                                                         loading = true;
                                                         $el.submit();
                                                     }

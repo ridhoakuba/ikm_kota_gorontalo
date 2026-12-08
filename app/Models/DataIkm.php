@@ -29,6 +29,15 @@ class DataIkm extends Model
         'pirt',
         'updated_by_role',
         'last_verified_by',
+        'status_bpom',
+        'nomor_bpom',
+        'status_pirt',
+        'nomor_pirt',
+        'status_halal',
+        'nomor_halal',
+        'catatan_industri',
+        'verified_industri_at',
+        'verified_industri_by',
     ];
 
     protected $casts = [
@@ -36,6 +45,7 @@ class DataIkm extends Model
         'ditindaklanjuti'   => 'boolean',
         'data_verifikasi'   => 'array',
         'verified_at'       => 'datetime',
+        'verified_industri_at' => 'datetime',
     ];
 
     protected $appends = [
@@ -96,6 +106,36 @@ class DataIkm extends Model
         'belum_bpom'  => 'Belum Ada BPOM',
         'sudah_bpom'  => 'Sudah Ada BPOM',
     ];
+
+    /**
+     * Pilihan status legalitas pada Verifikasi Lanjutan Bidang Industri.
+     */
+    const STATUS_LEGALITAS = [
+        'ada'       => 'Ada / Terdaftar',
+        'proses'    => 'Dalam Proses',
+        'tidak_ada' => 'Tidak Ada',
+    ];
+
+    /**
+     * Apakah IKM sudah diverifikasi lanjutan oleh Bidang Industri.
+     */
+    public function sudahVerifikasiLanjutan(): bool
+    {
+        return $this->verified_industri_at !== null;
+    }
+
+    /**
+     * Format teks "Status (Nomor)" untuk ekspor / tampilan.
+     */
+    public static function formatLegalitas(?string $status, ?string $nomor): string
+    {
+        $label = self::STATUS_LEGALITAS[$status] ?? null;
+        if ($label === null) {
+            return '-';
+        }
+
+        return $label;
+    }
 
     /**
      * DataIkm dimiliki oleh satu Kelurahan.

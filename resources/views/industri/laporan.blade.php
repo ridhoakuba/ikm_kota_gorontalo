@@ -1,20 +1,6 @@
 <x-industri-layout activeModule="laporan" pageTitle="Laporan & Tindak Lanjut" breadcrumb="Rekonsiliasi Data IKM untuk Pelaporan ke PTSP">
 
-    <div x-data="{
-        modalBuktiOpen: false,
-        selectedIkm: null,
-        isRealNib(nib) {
-            const val = String(nib || '').trim();
-            return val !== '' && val !== '-' && !val.toUpperCase().startsWith('NON-NIB-');
-        },
-        displayNib(nib) {
-            return this.isRealNib(nib) ? String(nib).trim() : 'Tidak ada NIB';
-        },
-        openBukti(ikm) {
-            this.selectedIkm = ikm;
-            this.modalBuktiOpen = true;
-        }
-    }">
+    <div x-data="{ ...ikmDetailState() }">
 
         {{-- ===== SUMMARY CARDS ===== --}}
         <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
@@ -54,14 +40,31 @@
 
                 {{-- Ekspor Buttons --}}
                 <div class="flex items-center gap-2 self-start sm:self-auto">
-                    <a href="{{ route('industri.ekspor') }}"
-                       id="btn-ekspor-excel"
-                       class="inline-flex items-center gap-2 bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 active:scale-95 transition-all duration-150 shadow-sm">
-                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
-                        </svg>
-                        Ekspor Excel
-                    </a>
+                    <form method="GET" action="{{ route('industri.ekspor') }}" class="flex flex-wrap items-center gap-2">
+                        @if(request('kecamatan'))
+                            <input type="hidden" name="kecamatan" value="{{ request('kecamatan') }}">
+                        @endif
+                        <select name="status_verifikasi" id="ekspor-status" title="Status verifikasi yang diekspor"
+                                class="text-xs border border-slate-200 rounded-xl px-2.5 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500">
+                            <option value="tidak_ditemukan" {{ request('status_verifikasi', 'tidak_ditemukan') === 'tidak_ditemukan' ? 'selected' : '' }}>Tidak Ditemukan</option>
+                            <option value="ditemukan" {{ request('status_verifikasi') === 'ditemukan' ? 'selected' : '' }}>Ditemukan</option>
+                            <option value="semua" {{ request('status_verifikasi') === 'semua' ? 'selected' : '' }}>Semua Terverifikasi</option>
+                        </select>
+                        <select name="kelurahan_id" id="ekspor-kelurahan" title="Filter kelurahan"
+                                class="text-xs border border-slate-200 rounded-xl px-2.5 py-2 bg-white text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500 max-w-[150px]">
+                            <option value="">Semua Kelurahan</option>
+                            @foreach ($kelurahans as $kel)
+                                <option value="{{ $kel->id }}" {{ (string) request('kelurahan_id') === (string) $kel->id ? 'selected' : '' }}>{{ $kel->nama_kelurahan }}</option>
+                            @endforeach
+                        </select>
+                        <button type="submit" id="btn-ekspor-excel"
+                                class="inline-flex items-center gap-2 bg-emerald-600 text-white text-xs font-semibold px-4 py-2 rounded-xl hover:bg-emerald-700 active:scale-95 transition-all duration-150 shadow-sm">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                            </svg>
+                            Ekspor Excel
+                        </button>
+                    </form>
                     <a href="{{ route('industri.laporan.cetak-surat', request()->only(['kecamatan', 'kelurahan_id', 'tindak'])) }}"
                             id="btn-print"
                             title="Unduh Surat Keterangan PDF"
@@ -183,7 +186,7 @@
                                             
                                             {{-- Tombol Lihat Bukti Verifikasi --}}
                                             <button type="button"
-                                                    @click="openBukti({{ json_encode($ikm) }})"
+                                                    @click="openDetail({{ json_encode($ikm) }})"
                                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 active:scale-95 transition shadow-sm"
                                                     title="Lihat Bukti Foto & Koordinat Lapangan">
                                                 <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -243,180 +246,7 @@
 
         </div>
 
-        {{-- ===================================================================== --}}
-        {{-- ===== MODAL DETAIL BUKTI VERIFIKASI LAPANGAN (INDUSTRI) ===== --}}
-        {{-- ===================================================================== --}}
-        <div x-show="modalBuktiOpen" x-cloak
-             x-transition:enter="transition ease-out duration-200"
-             x-transition:enter-start="opacity-0"
-             x-transition:enter-end="opacity-100"
-             x-transition:leave="transition ease-in duration-150"
-             x-transition:leave-start="opacity-100"
-             x-transition:leave-end="opacity-0"
-             class="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto"
-             @keydown.escape.window="modalBuktiOpen = false">
-
-            {{-- Backdrop --}}
-            <div class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" @click="modalBuktiOpen = false"></div>
-
-            {{-- Modal Content --}}
-            <div x-show="modalBuktiOpen"
-                 x-transition:enter="transition ease-out duration-250"
-                 x-transition:enter-start="opacity-0 scale-95 translate-y-4"
-                 x-transition:enter-end="opacity-100 scale-100 translate-y-0"
-                 class="relative w-full max-w-2xl bg-white rounded-3xl shadow-2xl overflow-hidden my-4 sm:my-8 z-10 border border-slate-100 flex flex-col max-h-[85vh]">
-                
-                {{-- Header Modal --}}
-                <div class="bg-gradient-to-r from-slate-900 to-slate-800 px-6 py-5 text-white flex-shrink-0">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-2xl bg-white/10 flex items-center justify-center text-white">
-                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
-                                </svg>
-                            </div>
-                            <div>
-                                <h3 class="text-base font-bold leading-tight">Bukti & Hasil Verifikasi Lapangan</h3>
-                                <p class="text-xs text-slate-300 mt-0.5">Rekonsiliasi data faktual dari petugas kelurahan</p>
-                            </div>
-                        </div>
-                        <button type="button" @click="modalBuktiOpen = false" class="text-slate-400 hover:text-white p-1.5 rounded-xl hover:bg-white/10 transition">
-                            <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
-                        </button>
-                    </div>
-                </div>
-
-                {{-- Body Modal --}}
-                <div class="p-4 sm:p-6 space-y-6 flex-1 min-h-0 overflow-y-auto" x-show="selectedIkm">
-                    
-                    {{-- Detail Identitas IKM --}}
-                    <div class="p-4 bg-slate-50 border border-slate-200/80 rounded-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-                        <div>
-                            <div class="flex items-center gap-2">
-                                <span class="text-[11px] font-bold px-2 py-0.5 rounded border"
-                                      :class="isRealNib(selectedIkm?.nib) ? 'font-mono bg-white text-slate-600 border-slate-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
-                                      x-text="'NIB: ' + displayNib(selectedIkm?.nib)"></span>
-                                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold uppercase"
-                                      :class="selectedIkm?.status_verifikasi === 'ditemukan' ? 'bg-emerald-100 text-emerald-700' : 'bg-red-100 text-red-700'"
-                                      x-text="selectedIkm?.status_verifikasi === 'ditemukan' ? 'Ditemukan' : 'Tidak Ditemukan'"></span>
-                            </div>
-                            <h4 class="text-base font-bold text-slate-900 mt-1.5" x-text="selectedIkm?.nama_usaha"></h4>
-                            <p class="text-slate-600 mt-0.5" x-text="'Pemilik: ' + (selectedIkm?.nama_pemilik || '—')"></p>
-                            <p class="text-slate-400 text-[11px] mt-0.5" x-text="'Alamat: ' + (selectedIkm?.alamat || '—')"></p>
-                        </div>
-                        <div class="sm:text-right border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200">
-                            <p class="text-slate-500 font-semibold" x-text="'Kelurahan ' + (selectedIkm?.kelurahan?.nama_kelurahan || '—')"></p>
-                            <p class="text-slate-400 text-[11px]" x-text="'Kec. ' + (selectedIkm?.kelurahan?.kecamatan || '—')"></p>
-                            <p class="text-slate-500 text-[11px] mt-1" x-text="'Jenis: ' + (selectedIkm?.jenis_usaha || '—')"></p>
-                        </div>
-                    </div>
-
-                    {{-- Informasi Petugas & Waktu --}}
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        <div class="p-3.5 bg-blue-50/60 rounded-2xl border border-blue-100">
-                            <p class="text-[10px] uppercase font-bold text-blue-500 tracking-wider">Petugas Verifikasi</p>
-                            <p class="text-sm font-bold text-blue-950 mt-0.5" x-text="selectedIkm?.verified_by?.name || (selectedIkm?.verified_by ? 'Petugas Kelurahan' : '—')"></p>
-                        </div>
-                        <div class="p-3.5 bg-purple-50/60 rounded-2xl border border-purple-100">
-                            <p class="text-[10px] uppercase font-bold text-purple-500 tracking-wider">Waktu Verifikasi</p>
-                            <p class="text-sm font-bold text-purple-950 mt-0.5" x-text="selectedIkm?.verified_at ? new Date(selectedIkm.verified_at).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '—'"></p>
-                        </div>
-                    </div>
-
-                    {{-- HASIL DYNAMIC FORM ENGINE --}}
-                    <div>
-                        <h4 class="text-xs font-bold text-slate-700 uppercase tracking-wider mb-3 flex items-center gap-2">
-                            <span>Instrumen & Bukti Lapangan</span>
-                            <span class="h-px bg-slate-200 flex-1"></span>
-                        </h4>
-
-                        <div class="space-y-3">
-                            <template x-if="!selectedIkm?.data_verifikasi || Object.keys(selectedIkm.data_verifikasi).length === 0">
-                                <p class="text-xs text-slate-400 italic py-4 text-center">Belum ada data instrumen dinamis yang disimpan.</p>
-                            </template>
-
-                            <template x-if="selectedIkm?.data_verifikasi">
-                                <div class="space-y-3">
-                                    <template x-for="(item, key) in selectedIkm.data_verifikasi" :key="key">
-                                        <div class="p-4 rounded-2xl border border-slate-100 bg-slate-50/70 space-y-2">
-                                            <div class="flex items-center justify-between">
-                                                <span class="text-xs font-bold text-slate-800" x-text="item.nama || key"></span>
-                                                <span class="text-[10px] font-mono px-2 py-0.5 rounded bg-white border text-slate-400 uppercase" x-text="item.tipe || 'text'"></span>
-                                            </div>
-
-                                            {{-- Jika tipe FILE --}}
-                                            <template x-if="item.tipe === 'file'">
-                                                <div class="mt-2">
-                                                    <template x-if="item.nilai">
-                                                        <div class="flex items-center gap-3">
-                                                            <div class="w-20 h-20 rounded-xl overflow-hidden border border-slate-200 bg-white flex-shrink-0 shadow-sm">
-                                                                <img :src="'{{ asset('storage') }}/' + item.nilai"
-                                                                     alt="Bukti Foto"
-                                                                     class="w-full h-full object-cover cursor-pointer hover:scale-105 transition duration-200"
-                                                                     @click="window.open('{{ asset('storage') }}/' + item.nilai, '_blank')">
-                                                            </div>
-                                                            <div class="text-xs space-y-1">
-                                                                <p class="font-semibold text-slate-700">Foto Bukti Fisik Lapangan</p>
-                                                                <a :href="'{{ asset('storage') }}/' + item.nilai" target="_blank"
-                                                                   class="inline-flex items-center gap-1 text-teal-600 hover:text-teal-700 font-bold underline">
-                                                                    <span>Buka Foto Ukuran Penuh</span>
-                                                                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/></svg>
-                                                                </a>
-                                                            </div>
-                                                        </div>
-                                                    </template>
-                                                    <template x-if="!item.nilai">
-                                                        <span class="text-xs text-slate-400 italic">Tidak ada file yang diunggah</span>
-                                                    </template>
-                                                </div>
-                                            </template>
-
-                                            {{-- Jika tipe KOORDINAT --}}
-                                            <template x-if="item.tipe === 'koordinat'">
-                                                <div class="flex items-center gap-2 mt-1">
-                                                    <code class="text-xs font-mono bg-white px-3 py-1.5 rounded-xl border border-slate-200 text-blue-700 font-bold" x-text="item.nilai || 'Belum diisi'"></code>
-                                                    <template x-if="item.nilai">
-                                                        <a :href="'https://www.google.com/maps?q=' + encodeURIComponent(item.nilai)" target="_blank"
-                                                           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-blue-50 text-blue-700 border border-blue-200 hover:bg-blue-100 transition shadow-sm">
-                                                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                                                            Buka di Google Maps ↗
-                                                        </a>
-                                                    </template>
-                                                </div>
-                                            </template>
-
-                                            {{-- Jika tipe SELECT / TEXT --}}
-                                            <template x-if="item.tipe !== 'file' && item.tipe !== 'koordinat'">
-                                                <div class="bg-white p-3 rounded-xl border border-slate-200/80 text-xs text-slate-800">
-                                                    <span class="font-medium" x-text="item.nilai || '—'"></span>
-                                                </div>
-                                            </template>
-                                        </div>
-                                    </template>
-                                </div>
-                            </template>
-                        </div>
-                    </div>
-
-                    {{-- Catatan Petugas Lapangan --}}
-                    <div class="border-t border-slate-100 pt-4">
-                        <label class="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Catatan Petugas Lapangan</label>
-                        <div class="p-3 bg-amber-50/70 border border-amber-200/80 rounded-2xl text-xs text-amber-900 leading-relaxed italic"
-                             x-text="selectedIkm?.catatan_petugas || 'Tidak ada catatan tambahan.'"></div>
-                    </div>
-
-                </div>
-
-                {{-- Footer Modal --}}
-                <div class="px-6 py-4 bg-slate-50 border-t border-slate-100 flex items-center justify-between flex-shrink-0">
-                    <span class="text-xs text-slate-400">Verifikasi Terintegrasi Dinas Perindag Kota Gorontalo</span>
-                    <button type="button" @click="modalBuktiOpen = false"
-                            class="px-5 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-semibold shadow-sm transition">
-                        Tutup
-                    </button>
-                </div>
-            </div>
-        </div>
+        @include('industri.partials.modal-detail-ikm')
 
     </div>
 

@@ -14,15 +14,38 @@ use PhpOffice\PhpSpreadsheet\Worksheet\Worksheet;
 
 class LaporanIkmExport implements FromCollection, WithHeadings, WithMapping, WithStyles, ShouldAutoSize
 {
+    private int $no = 0;
+
     /**
-     * Ambil semua data IKM berstatus tidak_ditemukan.
+     * @param string      $status      'ditemukan' | 'tidak_ditemukan' | 'semua' (ditemukan + tidak_ditemukan)
+     * @param string|null $kecamatan   Nama kecamatan (opsional)
+     * @param int|string|null $kelurahanId ID kelurahan (opsional)
      */
+    public function __construct(
+        private string $status = 'tidak_ditemukan',
+        private ?string $kecamatan = null,
+        private int|string|null $kelurahanId = null,
+    ) {
+    }
+
     public function collection(): Collection
     {
-        return DataIkm::with('kelurahan')
-            ->where('status_verifikasi', 'tidak_ditemukan')
-            ->latest()
-            ->get();
+        $query = DataIkm::with('kelurahan');
+
+        if ($this->status === 'ditemukan' || $this->status === 'tidak_ditemukan') {
+            $query->where('status_verifikasi', $this->status);
+        } else {
+            $query->whereIn('status_verifikasi', ['ditemukan', 'tidak_ditemukan']);
+        }
+
+        if ($this->kecamatan) {
+            $query->whereHas('kelurahan', fn ($q) => $q->where('kecamatan', $this->kecamatan));
+        }
+        if ($this->kelurahanId) {
+            $query->where('kelurahan_id', $this->kelurahanId);
+        }
+
+        return $query->latest()->get();
     }
 
     public function headings(): array
@@ -40,16 +63,28 @@ class LaporanIkmExport implements FromCollection, WithHeadings, WithMapping, Wit
             'Catatan Petugas',
             'Sudah Ditindaklanjuti',
             'Tanggal Verifikasi',
+            'Status BPOM',
+            'Nomor BPOM',
+            'Status PIRT',
+            'Nomor PIRT',
+            'Status Sertifikat Halal',
+            'Nomor Sertifikat Halal',
+            'Catatan Bidang Industri',
         ];
     }
 
     public function map($ikm): array
     {
-        static $no = 0;
-        $no++;
+        $this->no++;
+
+        $statusLabel = match ($ikm->status_verifikasi) {
+            'ditemukan'       => 'Ditemukan',
+            'tidak_ditemukan' => 'Tidak Ditemukan',
+            default           => 'Menunggu',
+        };
 
         return [
-            $no,
+            $this->no,
             $ikm->nib_display,
             $ikm->nama_usaha ?? '-',
             $ikm->nama_pemilik ?? '-',
@@ -57,12 +92,19 @@ class LaporanIkmExport implements FromCollection, WithHeadings, WithMapping, Wit
             $ikm->kelurahan?->kecamatan ?? '-',
             $ikm->kode_kbli ?? '-',
             $ikm->jenis_usaha ?? '-',
-            'Tidak Ditemukan',
+            $statusLabel,
             $ikm->catatan_petugas ?? '-',
             $ikm->ditindaklanjuti ? 'Ya' : 'Belum',
             $ikm->verified_at
                 ? Carbon::parse($ikm->verified_at)->format('d/m/Y H:i')
                 : ($ikm->updated_at ? Carbon::parse($ikm->updated_at)->format('d/m/Y H:i') : '-'),
+            DataIkm::formatLegalitas($ikm->status_bpom, $ikm->nomor_bpom),
+            $ikm->nomor_bpom ?: '-',
+            DataIkm::formatLegalitas($ikm->status_pirt, $ikm->nomor_pirt),
+            $ikm->nomor_pirt ?: '-',
+            DataIkm::formatLegalitas($ikm->status_halal, $ikm->nomor_halal),
+            $ikm->nomor_halal ?: '-',
+            $ikm->catatan_industri ?: '-',
         ];
     }
 

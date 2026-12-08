@@ -82,9 +82,10 @@
                                 <td class="px-5 py-3.5 text-xs text-slate-500 font-mono">{{ $uk->email }}</td>
                                 <td class="px-5 py-3.5 text-center">
                                     <form action="{{ route('industri.reset-password', $uk) }}" method="POST"
+                                          data-name="{{ $uk->name }}"
                                           x-data="{ loading: false }"
                                           @submit.prevent="
-                                              if (confirm('Reset password akun \"{{ addslashes($uk->name) }}\" ke default (\"password\")?')) {
+                                              if (confirm('Reset password akun ' + $el.dataset.name + ' ke password awal (password)?')) {
                                                   loading = true;
                                                   $el.submit();
                                               }

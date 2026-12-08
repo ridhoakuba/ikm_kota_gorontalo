@@ -84,6 +84,16 @@ Route::middleware('auth')->group(function () {
             ->name('import');
         Route::post('/data-ikm/manual', [IkmController::class, 'storeManual'])
             ->name('store-manual');
+        Route::patch('/data-ikm/{dataIkm}', [IkmController::class, 'updateMaster'])
+            ->name('data-ikm.update');
+        Route::delete('/data-ikm/{dataIkm}', [IkmController::class, 'destroyMaster'])
+            ->name('data-ikm.destroy');
+
+        // Menu Verifikasi IKM — Verifikasi Lanjutan & Legalitas Bidang Industri
+        Route::get('/verifikasi-ikm', [IkmController::class, 'verifikasiIkm'])
+            ->name('verifikasi-ikm');
+        Route::patch('/verifikasi-ikm/{dataIkm}', [IkmController::class, 'simpanVerifikasiLanjutan'])
+            ->name('verifikasi-ikm.update');
 
         // Modul 3: Akun Kelurahan — Manajemen & Reset Password
         Route::get('/akun-kelurahan', [IkmController::class, 'akunKelurahan'])

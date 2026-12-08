@@ -344,14 +344,16 @@ class IkmController extends Controller
     {
         $this->authorizeIndustri();
 
-        if ($user->role !== 'kelurahan') {
+        if ($user->role !== User::ROLE_KELURAHAN) {
             abort(403, 'Hanya akun kelurahan yang dapat direset.');
         }
 
-        $user->update(['password' => Hash::make('password')]);
+        // Model User sudah memiliki cast 'password' => 'hashed', sehingga cukup isi plain 'password'
+        // agar tidak terjadi double-hashing.
+        $user->update(['password' => 'password']);
 
-        return redirect()->route('industri.akun-kelurahan')
-            ->with('success', 'Password akun "' . $user->name . '" berhasil direset ke default.');
+        return redirect()->back()
+            ->with('success', 'Password akun ' . $user->name . ' berhasil direset ke password awal ("password").');
     }
 
     // =========================================================================
@@ -466,12 +468,15 @@ class IkmController extends Controller
             ->orderBy('kecamatan')
             ->pluck('kecamatan');
 
+        $kelurahans = Kelurahan::orderBy('nama_kelurahan')->get();
+
         return view('industri.laporan', compact(
             'laporans',
             'totalTidakDitemukan',
             'totalBelumTindak',
             'totalSudahTindak',
-            'kecamatans'
+            'kecamatans',
+            'kelurahans'
         ));
     }
 
@@ -485,11 +490,173 @@ class IkmController extends Controller
             ->with('success', "IKM \"{$dataIkm->nama_usaha}\" berhasil ditandai sebagai sudah ditindaklanjuti.");
     }
 
-    public function eksporLaporan(): \Symfony\Component\HttpFoundation\BinaryFileResponse
+    public function eksporLaporan(Request $request): \Symfony\Component\HttpFoundation\BinaryFileResponse
     {
         $this->authorizeIndustri();
 
-        return Excel::download(new LaporanIkmExport(), 'Laporan_IKM_Bermasalah_' . date('Y-m-d') . '.xlsx');
+        $status = $request->input('status_verifikasi', 'semua');
+        if (!in_array($status, ['ditemukan', 'tidak_ditemukan', 'semua'], true)) {
+            $status = 'semua';
+        }
+
+        $kecamatan   = $request->input('kecamatan');
+        $kelurahanId = $request->input('kelurahan_id');
+
+        $nama = $status === 'tidak_ditemukan'
+            ? 'Laporan_IKM_Bermasalah_'
+            : ($status === 'ditemukan' ? 'Laporan_IKM_Ditemukan_' : 'Laporan_IKM_Terverifikasi_');
+
+        return Excel::download(
+            new LaporanIkmExport($status, $kecamatan ?: null, $kelurahanId ?: null),
+            $nama . date('Y-m-d') . '.xlsx'
+        );
+    }
+
+    // =========================================================================
+    // MENU VERIFIKASI IKM — Verifikasi Lanjutan & Legalitas (Bidang Industri)
+    // =========================================================================
+
+    public function verifikasiIkm(Request $request): View
+    {
+        $this->authorizeIndustri();
+
+        $query = DataIkm::with(['kelurahan', 'verifiedBy'])
+            ->where('status_verifikasi', DataIkm::STATUS_DITEMUKAN)
+            ->latest('verified_at');
+
+        if ($request->filled('kecamatan')) {
+            $query->whereHas('kelurahan', fn ($q) => $q->where('kecamatan', $request->kecamatan));
+        }
+        if ($request->filled('kelurahan_id')) {
+            $query->where('kelurahan_id', $request->kelurahan_id);
+        }
+        if ($request->input('lanjutan') === 'sudah') {
+            $query->whereNotNull('verified_industri_at');
+        } elseif ($request->input('lanjutan') === 'belum') {
+            $query->whereNull('verified_industri_at');
+        }
+        if ($request->filled('q')) {
+            $q = trim($request->q);
+            $query->where(function ($sub) use ($q) {
+                $sub->where('nama_usaha', 'like', "%{$q}%")
+                    ->orWhere('nama_pemilik', 'like', "%{$q}%")
+                    ->orWhere('nib', 'like', "%{$q}%");
+            });
+        }
+
+        $dataIkms = $query->paginate(20)->withQueryString();
+
+        $totalDitemukan = DataIkm::where('status_verifikasi', DataIkm::STATUS_DITEMUKAN)->count();
+        $totalSudah     = DataIkm::where('status_verifikasi', DataIkm::STATUS_DITEMUKAN)->whereNotNull('verified_industri_at')->count();
+        $totalBelum     = $totalDitemukan - $totalSudah;
+
+        $kecamatans = Kelurahan::whereNotNull('kecamatan')->where('kecamatan', '!=', '')
+            ->distinct()->pluck('kecamatan')->sort()->values();
+        $kelurahans = Kelurahan::orderBy('nama_kelurahan')->get();
+
+        return view('industri.verifikasi-ikm', compact(
+            'dataIkms', 'totalDitemukan', 'totalSudah', 'totalBelum', 'kecamatans', 'kelurahans'
+        ));
+    }
+
+    public function simpanVerifikasiLanjutan(Request $request, DataIkm $dataIkm): RedirectResponse
+    {
+        $this->authorizeIndustri();
+
+        if ($dataIkm->status_verifikasi !== DataIkm::STATUS_DITEMUKAN) {
+            abort(403, 'Verifikasi lanjutan hanya untuk IKM berstatus Ditemukan.');
+        }
+
+        $statusRule = ['required', Rule::in(array_keys(DataIkm::STATUS_LEGALITAS))];
+
+        $validated = $request->validate([
+            'status_bpom'      => $statusRule,
+            'nomor_bpom'       => ['nullable', 'string', 'max:255'],
+            'status_pirt'      => $statusRule,
+            'nomor_pirt'       => ['nullable', 'string', 'max:255'],
+            'status_halal'     => $statusRule,
+            'nomor_halal'      => ['nullable', 'string', 'max:255'],
+            'catatan_industri' => ['nullable', 'string', 'max:1000'],
+        ], [
+            'status_bpom.required'  => 'Status BPOM wajib dipilih.',
+            'status_pirt.required'  => 'Status PIRT wajib dipilih.',
+            'status_halal.required' => 'Status Sertifikat Halal wajib dipilih.',
+        ]);
+
+        $clean = fn ($v) => ($v !== null && trim((string) $v) !== '') ? trim((string) $v) : null;
+
+        $data = [
+            'status_bpom'      => $validated['status_bpom'],
+            'nomor_bpom'       => $clean($validated['nomor_bpom'] ?? null),
+            'status_pirt'      => $validated['status_pirt'],
+            'nomor_pirt'       => $clean($validated['nomor_pirt'] ?? null),
+            'status_halal'     => $validated['status_halal'],
+            'nomor_halal'      => $clean($validated['nomor_halal'] ?? null),
+            'catatan_industri' => $clean($validated['catatan_industri'] ?? null),
+            'verified_industri_at' => now(),
+            'verified_industri_by' => auth()->id(),
+        ];
+
+        // Sinkronkan ke kolom legalitas lama agar filter/legacy tetap konsisten
+        $data['izin_bpom']        = $data['nomor_bpom'];
+        $data['pirt']             = $data['nomor_pirt'];
+        $data['sertifikat_halal'] = $data['nomor_halal'];
+
+        $dataIkm->update($data);
+
+        return redirect()->back()
+            ->with('success', "Verifikasi lanjutan IKM \"{$dataIkm->nama_usaha}\" berhasil disimpan.");
+    }
+
+    // =========================================================================
+    // MASTER DATA IKM — Edit identitas & hapus
+    // =========================================================================
+
+    public function updateMaster(Request $request, DataIkm $dataIkm): RedirectResponse
+    {
+        $this->authorizeIndustri();
+
+        $validated = $request->validate([
+            'nib'          => ['nullable', 'string', 'max:255', Rule::unique('data_ikms', 'nib')->ignore($dataIkm->id)],
+            'nama_usaha'   => ['required', 'string', 'max:255'],
+            'nama_pemilik' => ['required', 'string', 'max:255'],
+            'alamat'       => ['required', 'string', 'max:1000'],
+            'kelurahan_id' => ['required', 'exists:kelurahans,id'],
+            'kode_kbli'    => ['nullable', 'string', 'max:20'],
+            'jenis_usaha'  => ['required', 'string', 'max:255'],
+        ]);
+
+        $nib = trim((string) ($validated['nib'] ?? ''));
+        // Kosong / kode internal NON-NIB-: pertahankan kode internal bila belum punya NIB asli
+        if ($nib === '' || $nib === '-' || str_starts_with(strtoupper($nib), 'NON-NIB-')) {
+            $nib = !$dataIkm->hasRealNib() && $dataIkm->nib
+                ? $dataIkm->nib
+                : 'NON-NIB-' . str_pad((string) $validated['kelurahan_id'], 2, '0', STR_PAD_LEFT) . '-' . strtoupper(substr(md5($dataIkm->id . microtime()), 0, 8));
+        }
+
+        $dataIkm->update([
+            'nib'          => $nib,
+            'nama_usaha'   => trim($validated['nama_usaha']),
+            'nama_pemilik' => trim($validated['nama_pemilik']),
+            'alamat'       => trim($validated['alamat']),
+            'kelurahan_id' => $validated['kelurahan_id'],
+            'kode_kbli'    => IkmImport::sanitizeKodeKbli($validated['kode_kbli'] ?? null, $validated['jenis_usaha']),
+            'jenis_usaha'  => trim($validated['jenis_usaha']),
+        ]);
+
+        return redirect()->back()
+            ->with('success', "Identitas IKM \"{$dataIkm->nama_usaha}\" berhasil diperbarui.");
+    }
+
+    public function destroyMaster(DataIkm $dataIkm): RedirectResponse
+    {
+        $this->authorizeIndustri();
+
+        $nama = $dataIkm->nama_usaha;
+        $dataIkm->delete();
+
+        return redirect()->back()
+            ->with('success', "Data IKM \"{$nama}\" berhasil dihapus.");
     }
 
     /**

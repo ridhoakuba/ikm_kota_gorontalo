@@ -136,8 +136,8 @@
                 </div>
 
                 <p class="text-[11px] text-gray-400">
-                    Nomor Halal, BPOM, dan PIRT dapat dilengkapi setelah data tersimpan melalui tombol
-                    <span class="font-semibold">Detail / Edit Verifikasi</span>.
+                    Nomor Halal, BPOM, dan PIRT dapat dilengkapi setelah data tersimpan melalui menu
+                    <span class="font-semibold">Verifikasi IKM</span>.
                 </p>
             </div>
 
